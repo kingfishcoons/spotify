@@ -3,18 +3,20 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Spotify A–Z</title>
+  <meta name="color-scheme" content="light dark">
+  <title>Albums A–Z</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="/style.css">
   <script type="module" src="/app.js"></script>
 </head>
 <body>
   <main>
-    <h1>Spotify A–Z</h1>
-    <p id="error" role="alert"></p>
+    <h1>Albums A–Z</h1>
+    <p id="error" class="banner" role="alert"></p>
 
-    <section id="setup" hidden>
-      <h2>Set up</h2>
+    <section id="setup" class="panel" hidden>
+      <h2>Set up your page</h2>
+      <p>You do this once. It takes a free Spotify developer app, which lets this page see your albums.</p>
       <ol>
         <li>Open the <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">Spotify developer dashboard</a> and choose <b>Create app</b>.</li>
         <li>Give it any name and description, and set the redirect URI to <code id="redirect"></code></li>
@@ -22,47 +24,83 @@
       </ol>
       <form id="setup-form">
         <label for="client-id">Client ID</label>
-        <input id="client-id" required pattern="\s*[0-9a-zA-Z]{32}\s*" title="The 32-character Client ID" autocomplete="off" spellcheck="false">
-        <button>Save</button>
+        <input id="client-id" required pattern="\s*[0-9a-zA-Z]{32}\s*" title="The 32-character Client ID" autocomplete="off" autocapitalize="off" spellcheck="false">
+        <button class="primary">Save and continue</button>
       </form>
-      <p>You don't need the client secret, so keep that to yourself.</p>
+      <p class="muted">You don't need the client secret, so keep that to yourself.</p>
     </section>
 
-    <section id="connect" hidden>
+    <section id="connect" class="panel" hidden>
+      <h2>Connect your library</h2>
+      <p>Work through your saved albums one letter at a time.</p>
       <p>This page asks to read your library and to start albums playing. It can't change your library.</p>
-      <button id="sign-in">Connect to Spotify</button>
-      <button id="change-id" class="quiet">Change Client ID</button>
+      <div class="actions">
+        <button id="sign-in" class="primary">Connect to Spotify</button>
+        <button id="change-id">Change Client ID</button>
+      </div>
     </section>
 
-    <section id="library" hidden>
-      <p id="empty" hidden>You have no saved albums yet. Save some in Spotify, then refresh your library.</p>
-      <div id="today" hidden>
-        <header>
-          <h2 aria-live="polite">Today's letter: <span id="letter"></span></h2>
-          <nav aria-label="Change letter">
-            <button id="previous" class="quiet">Previous letter</button>
-            <button id="next" class="quiet">Next letter</button>
-          </nav>
-        </header>
+    <section id="loading" class="panel" hidden>
+      <h2 id="loading-title"></h2>
+      <progress id="loading-bar" aria-labelledby="loading-title"></progress>
+      <p id="loading-text" role="status"></p>
+      <button id="retry" class="primary">Try again</button>
+    </section>
+
+    <section id="empty" class="panel" hidden>
+      <h2>No saved albums yet</h2>
+      <p>Save some albums in Spotify, then choose <b>Refresh library</b> below.</p>
+      <a class="button primary" href="spotify:">Open Spotify</a>
+    </section>
+
+    <div id="today" hidden>
+      <header class="hero">
+        <div aria-live="polite" aria-atomic="true">
+          <h2 id="heading" tabindex="-1"><span class="label">Today's letter</span> <span id="letter"></span></h2>
+          <p id="count"></p>
+        </div>
+        <div class="step">
+          <button id="previous"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+          <button id="next"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+        </div>
+      </header>
+      <nav aria-label="Choose a letter"><ul id="strip"></ul></nav>
+
+      <section aria-labelledby="albums-title">
+        <div class="set-head">
+          <div>
+            <h3 id="albums-title" tabindex="-1"></h3>
+            <p class="muted">Choose a cover to open Spotify.</p>
+          </div>
+          <picture>
+            <source srcset="/spotify-logo-white.svg" media="(prefers-color-scheme: dark)">
+            <img id="logo" src="/spotify-logo-black.svg" alt="Spotify" width="96" height="26">
+          </picture>
+        </div>
         <ul id="albums"></ul>
-      </div>
+        <div class="set-end">
+          <div id="pages" class="actions">
+            <button id="set-previous">Previous 20</button>
+            <button id="set-next">Next 20</button>
+          </div>
+          <a class="button" href="spotify:">Open Spotify</a>
+        </div>
+      </section>
+    </div>
+
+    <footer id="manage" hidden>
       <details id="all">
         <summary>All letters</summary>
-        <div id="groups"></div>
+        <ul id="index"></ul>
       </details>
-      <footer>
-        <p id="summary"></p>
-        <p id="progress" role="status"></p>
-        <button id="refresh" class="quiet">Refresh library</button>
-        <button id="sign-out" class="quiet">Disconnect</button>
-      </footer>
-    </section>
-
-    <div id="notice" hidden>
-      <p id="notice-text" role="status"></p>
-      <button id="reconnect" hidden>Reconnect</button>
-      <button id="dismiss" class="quiet">Close</button>
-    </div>
+      <p id="summary" class="muted"></p>
+      <div class="actions">
+        <button id="refresh">Refresh library</button>
+        <button id="sign-out">Disconnect</button>
+      </div>
+      <p id="progress" role="status"></p>
+      <p class="muted">Don't have the app? <a href="https://www.spotify.com/download/" target="_blank" rel="noopener">Get Spotify Free</a></p>
+    </footer>
   </main>
 </body>
 </html>

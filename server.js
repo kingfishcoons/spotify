@@ -10,8 +10,12 @@ const TYPES = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml',
 };
-const FILES = new Set(['/index.html', '/style.css', '/app.js', '/auth.js', '/spotify.js', '/letters.js']);
+const FILES = new Set([
+  '/index.html', '/style.css', '/app.js', '/auth.js', '/spotify.js', '/letters.js',
+  '/spotify-logo-black.svg', '/spotify-logo-white.svg',
+]);
 
 const server = createServer(async (req, res) => {
   const { pathname } = new URL(req.url, 'http://127.0.0.1');
@@ -35,4 +39,4 @@ server.on('error', (err) => {
     : err.message);
   process.exit(1);
 });
-server.listen(PORT, HOST, () => console.log(`Spotify A-Z is running at http://${HOST}:${PORT}`));
+server.listen(PORT, HOST, () => console.log(`Albums A–Z is running at http://${HOST}:${PORT}`));

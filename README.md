@@ -1,12 +1,13 @@
-# Spotify A–Z
+# Albums A–Z
 
 Work through your saved Spotify albums from A to Z, plus numbers.
 
 It shows one letter at a time, starting at A, with only the albums under that letter. The order is A to Z, 0–9, then Other, and back to A. Letters with no albums are skipped. Your place is remembered in your browser.
 
 - Click a cover or title to open the album in the Spotify app.
-- Press **Play** to start it straight away. Spotify must already be open on one of your devices.
-- Use **Previous letter** and **Next letter** to move, or open **All letters** to see everything.
+- Press **Play on Spotify** to start it straight away. Spotify must already be open on one of your devices.
+- Use the arrows or the strip of letters to move. **All letters** shows how many albums each one has.
+- Letters with more than 20 albums are split into sets of 20.
 
 ## Run it
 
@@ -30,6 +31,10 @@ Set `HOST` to the address the proxy should reach (and `PORT` if 3000 is taken), 
 - Accents and opening punctuation are ignored, so "Éxitos" is under E and "(What's the Story)" is under W.
 - Titles starting with a digit go in 0–9.
 - Titles in other alphabets, or with no letters or numbers, go in Other.
+
+## Design
+
+The page follows [Spotify's design guidelines](https://developer.spotify.com/documentation/design): covers are never cropped or covered, no more than 20 albums show at once, and the Spotify logo sits with the albums. The logo files are Spotify's own and must not be edited. The page's own controls avoid Spotify's green.
 
 ## Tests
 

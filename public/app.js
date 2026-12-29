@@ -1,5 +1,5 @@
 import { canPlay, finishSignIn, getAccessToken, isSignedIn, redirectUri, signIn, signOut, SignInRequired } from './auth.js';
-import { currentGroup, groupAlbums, stepGroup } from './letters.js';
+import { albumSet, currentGroup, groupAlbums, GROUPS, stepGroup } from './letters.js';
 import { loadAlbums, PlayPermissionRequired, playAlbum } from './spotify.js';
 
 const CLIENT_ID = 'az.clientId';
@@ -15,86 +15,154 @@ function el(tag, props = {}, ...children) {
   return node;
 }
 
+const plural = (n) => `${n} ${n === 1 ? 'album' : 'albums'}`;
+let page = 0; // Which set of albums is showing. Starts again with each letter.
+let playing = false;
+
 /** Cover, title and artist, linked to the album in the Spotify app. */
-function albumLink(album, size) {
-  const cover = el('span', { className: 'cover' });
-  if (album.image) cover.append(el('img', { src: album.image, alt: '', loading: 'lazy', width: size, height: size }));
-  return el('a', { href: album.uri, title: 'Open in Spotify' }, cover,
-    el('span', {}, el('b', { textContent: album.name }), el('small', { textContent: album.artists })));
+function albumLink({ uri, image, name, artists }) {
+  const cover = image
+    ? el('img', { className: 'cover', src: image, alt: '', loading: 'lazy', width: 300, height: 300 })
+    : el('span', { className: 'cover no-cover' });
+  return el('a', { href: uri }, cover,
+    el('b', { textContent: name, dir: 'auto' }), el('small', { textContent: artists, dir: 'auto' }));
 }
 
 function albumCard(album) {
-  const button = el('button', { textContent: 'Play', ariaLabel: `Play ${album.name}` });
-  button.addEventListener('click', () => play(album, button));
-  return el('li', {}, albumLink(album, 300), button);
+  const button = el('button', { className: 'primary', textContent: 'Play on Spotify' });
+  button.setAttribute('aria-label', `Play ${album.name} on Spotify`);
+  const status = el('div');
+  status.setAttribute('role', 'status');
+  button.addEventListener('click', () => play(album, status));
+  return el('li', {}, albumLink(album), button, status);
 }
 
 function renderToday(groups) {
   const letter = currentGroup(groups, localStorage.getItem(LETTER));
   $('today').hidden = !letter;
   $('empty').hidden = Boolean(letter);
+  $('all').hidden = !letter;
   if (!letter) return;
   localStorage.setItem(LETTER, letter);
+
+  const set = albumSet(groups.get(letter), page);
+  page = set.page;
   $('letter').textContent = letter;
-  $('albums').replaceChildren(...groups.get(letter).map(albumCard));
+  $('letter').className = letter.length > 1 ? 'word' : '';
+  $('count').textContent = plural(set.total);
+  for (const [id, label, step] of [['previous', 'Previous letter', -1], ['next', 'Next letter', 1]]) {
+    const text = `${label}: ${stepGroup(groups, letter, step)}`;
+    $(id).setAttribute('aria-label', text);
+    $(id).title = text;
+  }
+  renderStrip(groups, letter);
+
+  $('albums-title').textContent = set.pages > 1 ? `Albums ${set.first}–${set.last} of ${set.total}` : 'Albums';
+  $('albums').replaceChildren(...set.items.map(albumCard));
+  $('pages').hidden = set.pages === 1;
+  $('set-previous').disabled = page === 0;
+  $('set-next').disabled = page === set.pages - 1;
+}
+
+/** The buttons are made once and then updated, so keyboard focus stays where it is. */
+function renderStrip(groups, letter) {
+  const strip = $('strip');
+  if (!strip.children.length) {
+    strip.append(...GROUPS.map((name) => {
+      const button = el('button', { textContent: name });
+      button.addEventListener('click', () => goTo(name));
+      return el('li', {}, button);
+    }));
+  }
+  GROUPS.forEach((name, n) => {
+    const button = strip.children[n].firstChild;
+    const { length } = groups.get(name);
+    button.disabled = !length;
+    button.setAttribute('aria-label', length ? `${name}, ${plural(length)}` : `${name}, no albums`);
+    if (name !== letter) {
+      button.removeAttribute('aria-current');
+      return;
+    }
+    button.setAttribute('aria-current', 'true');
+    // Centre it in the strip without moving the page.
+    strip.scrollLeft += button.getBoundingClientRect().left - strip.getBoundingClientRect().left
+      - (strip.clientWidth - button.offsetWidth) / 2;
+  });
+}
+
+function goTo(letter) {
+  localStorage.setItem(LETTER, letter);
+  page = 0;
+  renderToday(groupAlbums(library().albums));
 }
 
 function changeLetter(step) {
   const groups = groupAlbums(library().albums);
-  const letter = stepGroup(groups, currentGroup(groups, localStorage.getItem(LETTER)), step);
-  localStorage.setItem(LETTER, letter);
-  notify('');
-  renderToday(groups);
+  goTo(stepGroup(groups, currentGroup(groups, localStorage.getItem(LETTER)), step));
 }
 
-/** Shows a message at the foot of the screen, or clears it. */
-function notify(text, { reconnect = false } = {}) {
-  $('notice-text').textContent = text;
-  $('reconnect').hidden = !reconnect;
-  $('notice').hidden = !text;
+function changeSet(step) {
+  page += step;
+  renderToday(groupAlbums(library().albums));
+  $('albums-title').focus({ preventScroll: true });
+  $('albums-title').scrollIntoView();
 }
 
-function askToReconnect() {
-  notify('To play albums from here, Spotify needs you to connect again. Your albums and letter are kept.', { reconnect: true });
+/** Messages go below the album they are about, so they never cover a cover. */
+function askToReconnect(status) {
+  const button = el('button', { textContent: 'Reconnect' });
+  button.addEventListener('click', () => signIn(clientId()).catch(showError));
+  status.replaceChildren('To play from here, Spotify needs you to connect again. Your albums and letter are kept.', button);
 }
 
-async function play(album, button) {
+async function play(album, status) {
+  if (playing) return;
+  for (const other of document.querySelectorAll('#albums [role=status]')) other.replaceChildren();
   if (!canPlay()) {
-    askToReconnect();
+    askToReconnect(status);
     return;
   }
-  notify('');
-  button.disabled = true;
+  playing = true;
+  status.textContent = 'Starting…';
   try {
     await playAlbum(album.uri, (rejected) => getAccessToken(clientId(), rejected));
-    notify(`Playing ${album.name}`);
+    status.textContent = 'Playing on Spotify';
   } catch (err) {
-    if (err instanceof PlayPermissionRequired) askToReconnect();
+    status.replaceChildren();
+    if (err instanceof PlayPermissionRequired) askToReconnect(status);
     else if (err instanceof SignInRequired) showError(err);
-    else notify(err.message);
+    else status.textContent = err.message;
   } finally {
-    button.disabled = false;
+    playing = false;
   }
 }
 
 function render() {
   const signedIn = isSignedIn();
+  const saved = library();
   $('setup').hidden = Boolean(clientId());
   $('connect').hidden = !clientId() || signedIn;
-  $('library').hidden = !signedIn;
-  $('all').hidden = !library();
-  const saved = library();
-  if (!signedIn || !saved) return;
+  $('manage').hidden = !signedIn;
+  $('loading').hidden = !signedIn || Boolean(saved);
+  $('refresh').hidden = !saved;
+  if (!signedIn || !saved) {
+    for (const id of ['today', 'empty', 'all']) $(id).hidden = true;
+    $('summary').textContent = '';
+    return;
+  }
 
   const groups = groupAlbums(saved.albums);
   renderToday(groups);
-  $('summary').textContent = `${saved.albums.length} albums, updated ${new Date(saved.loadedAt).toLocaleString()}`;
-  const filled = [...groups].filter(([, albums]) => albums.length);
-  $('groups').replaceChildren(...filled.map(([name, albums]) =>
-    el('details', {},
-      el('summary', {}, el('strong', { textContent: name }), ` ${albums.length}`),
-      el('ul', {}, ...albums.map((album) =>
-        el('li', {}, albumLink(album, 48)))))));
+  $('summary').textContent = `${plural(saved.albums.length)}, updated ${new Date(saved.loadedAt).toLocaleString()}`;
+  $('index').replaceChildren(...[...groups].filter(([, albums]) => albums.length).map(([name, albums]) => {
+    const button = el('button', {}, name, el('span', { textContent: plural(albums.length) }));
+    button.addEventListener('click', () => {
+      goTo(name);
+      $('heading').focus({ preventScroll: true });
+      scrollTo(0, 0);
+    });
+    return el('li', {}, button);
+  }));
 }
 
 function showError(err) {
@@ -103,13 +171,29 @@ function showError(err) {
   $('error').scrollIntoView({ block: 'nearest' });
 }
 
+/** `busy` is whether albums are loading. The large panel is only for the first load. */
+function showLoading(busy) {
+  $('refresh').disabled = busy;
+  $('retry').hidden = busy;
+  $('loading-bar').hidden = !busy;
+  $('loading-bar').removeAttribute('value');
+  $('loading-title').textContent = busy ? 'Loading your albums' : 'Your albums haven\'t loaded yet';
+  for (const id of ['progress', 'loading-text']) $(id).textContent = '';
+}
+
+function showProgress(done, total) {
+  $(library() ? 'progress' : 'loading-text').textContent = `Loaded ${done} of ${plural(total)}`;
+  $('loading-bar').max = total || 1;
+  $('loading-bar').value = done;
+}
+
 async function refreshLibrary() {
   $('error').textContent = '';
-  $('refresh').disabled = true;
+  showLoading(true);
   try {
     const albums = await loadAlbums(
       (rejected) => getAccessToken(clientId(), rejected),
-      (done, total) => { $('progress').textContent = `Loading ${done} of ${total} albums…`; },
+      showProgress,
     );
     if (!isSignedIn()) return; // Disconnected while loading.
     localStorage.setItem(LIBRARY, JSON.stringify({ albums, loadedAt: Date.now() }));
@@ -117,8 +201,7 @@ async function refreshLibrary() {
   } catch (err) {
     showError(err);
   } finally {
-    $('progress').textContent = '';
-    $('refresh').disabled = false;
+    showLoading(false);
   }
 }
 
@@ -130,16 +213,17 @@ $('setup-form').addEventListener('submit', (event) => {
   render();
 });
 $('sign-in').addEventListener('click', () => signIn(clientId()).catch(showError));
-$('reconnect').addEventListener('click', () => signIn(clientId()).catch(showError));
-$('dismiss').addEventListener('click', () => notify(''));
+$('retry').addEventListener('click', refreshLibrary);
 $('previous').addEventListener('click', () => changeLetter(-1));
 $('next').addEventListener('click', () => changeLetter(1));
+$('set-previous').addEventListener('click', () => changeSet(-1));
+$('set-next').addEventListener('click', () => changeSet(1));
 $('refresh').addEventListener('click', refreshLibrary);
 $('change-id').addEventListener('click', () => { localStorage.removeItem(CLIENT_ID); render(); });
 $('sign-out').addEventListener('click', () => {
   signOut();
   localStorage.removeItem(LIBRARY);
-  notify('');
+  page = 0;
   render();
 });
 

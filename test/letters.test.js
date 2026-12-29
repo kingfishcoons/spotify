@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { currentGroup, groupAlbums, groupOf, GROUPS, stepGroup } from '../public/letters.js';
+import { albumSet, currentGroup, groupAlbums, groupOf, GROUPS, stepGroup } from '../public/letters.js';
 
 const cases = {
   'Abbey Road': 'A', 'abraxas': 'A', 'The Wall': 'W', 'Theatre of Pain': 'T', 'The': 'T',
@@ -52,4 +52,23 @@ test('moves on when the saved letter becomes empty', () => {
 
 test('an empty library has no letter', () => {
   assert.equal(currentGroup(grouped(), 'A'), null);
+});
+
+test('albums come in sets of 20 that leave none out', () => {
+  const albums = Array.from({ length: 46 }, (_, n) => n);
+  const sets = [0, 1, 2].map((page) => albumSet(albums, page));
+  assert.deepEqual(sets.map((s) => [s.first, s.last, s.total, s.pages]), [[1, 20, 46, 3], [21, 40, 46, 3], [41, 46, 46, 3]]);
+  assert.deepEqual(sets.flatMap((s) => s.items), albums);
+});
+
+test('exactly 20 albums, or 1, is a single set', () => {
+  assert.equal(albumSet(Array(20).fill('x'), 0).pages, 1);
+  assert.equal(albumSet(Array(21).fill('x'), 0).pages, 2);
+  assert.deepEqual(albumSet(['x'], 0), { items: ['x'], page: 0, pages: 1, first: 1, last: 1, total: 1 });
+});
+
+test('a set that no longer exists becomes the last one', () => {
+  assert.equal(albumSet(Array(46).fill('x'), 9).page, 2);
+  assert.equal(albumSet(['x'], 2).page, 0);
+  assert.equal(albumSet(Array(46).fill('x'), -1).page, 0);
 });
