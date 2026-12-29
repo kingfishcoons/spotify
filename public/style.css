@@ -18,6 +18,7 @@ h1, h2, h3, p { margin: 0; }
 h1 { font-size: 1rem; }
 ul { list-style: none; margin: 0; padding: 0; }
 a { color: inherit; text-underline-offset: .2em; }
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .muted { color: var(--muted); font-size: .875rem; }
 :focus-visible { outline: 3px solid var(--text); outline-offset: 3px; }
 h2:focus, h3:focus { outline: none; }
@@ -45,16 +46,16 @@ progress { display: block; width: 100%; height: .5rem; accent-color: var(--text)
 .banner:empty, [role=status]:empty { display: none; }
 
 /* Today's letter */
-.hero { display: flex; align-items: flex-end; justify-content: space-between; gap: 1rem; margin-top: 1.25rem; }
-.hero h2 { line-height: 1; }
-.label { display: block; font-size: 1.125rem; }
-#letter { display: block; margin: .125em 0 .1em; font-size: clamp(6rem, 24vw, 10rem); line-height: .8; letter-spacing: -.03em; }
-#letter.word { font-size: clamp(3.5rem, 16vw, 7rem); }
-#count { font-size: 1.125rem; }
+.hero { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-top: .75rem; }
+.hero h2 { display: grid; grid-template-columns: auto 1fr; column-gap: .75rem; font-size: 1rem; line-height: 1.3; }
+#letter { grid-area: 1 / 1 / 3; align-self: center; font-size: 5rem; line-height: .8; letter-spacing: -.03em; }
+#letter.word { font-size: 2.25rem; line-height: 1; }
+.label { grid-area: 1 / 2; align-self: end; }
+#count { grid-area: 2 / 2; font-weight: 400; }
 .step { display: flex; gap: .5rem; }
 .step button { width: 3rem; height: 3rem; padding: 0; border-radius: 50%; }
 .step svg { width: 1.5rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-#strip { display: flex; margin: 1rem -1rem 0; padding: .375rem 1rem; overflow-x: auto; scrollbar-width: none; border-block: 1px solid var(--line); }
+#strip { display: flex; margin: .75rem -1rem 0; padding: .375rem 1rem; overflow-x: auto; scrollbar-width: none; border-block: 1px solid var(--line); }
 #strip::-webkit-scrollbar { display: none; }
 #strip li { display: flex; }
 #strip button { flex: 1; min-width: 2.75rem; padding: .5rem; white-space: nowrap; background: none; border-color: transparent; }
@@ -65,23 +66,24 @@ progress { display: block; width: 100%; height: .5rem; accent-color: var(--text)
 #strip [aria-current]:focus-visible { outline-color: var(--on-solid); outline-offset: -5px; }
 
 /* Albums. Covers are never cropped, covered or tinted. */
-.set-head { display: flex; align-items: center; justify-content: space-between; gap: 1.5rem; margin: 1.25rem 0; }
-.set-head h3 { font-size: 1.125rem; scroll-margin-top: 1.25rem; }
+.set-head { display: flex; align-items: center; justify-content: space-between; gap: 1.5rem; margin: .875rem 0; }
 #logo { display: block; width: 96px; height: auto; }
-#albums { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.25rem, 1fr)); gap: 2rem 1rem; }
-#albums li { display: flex; flex-direction: column; gap: .75rem; min-width: 0; }
-#albums a { display: block; text-decoration: none; border-radius: 4px; }
-#albums a:hover b { text-decoration: underline; }
+/* "dense" lets later albums fill the row beside one that has a message after it. */
+#albums { display: grid; grid-template-columns: repeat(auto-fill, minmax(6rem, 1fr)); grid-auto-flow: row dense; column-gap: .75rem; }
+#albums li { display: flex; flex-direction: column; gap: .5rem; min-width: 0; margin-bottom: 1.25rem; }
+#albums li > a { display: block; text-decoration: none; border-radius: 4px; }
+#albums li > a:hover b { text-decoration: underline; }
 .cover { display: block; width: 100%; height: auto; aspect-ratio: 1; object-fit: contain; border-radius: 4px; }
 .no-cover { background: var(--surface); border: 1px solid var(--line); }
-#albums b, #albums small { display: block; overflow-wrap: anywhere; }
-#albums b { margin-top: .625rem; line-height: 1.3; }
-#albums small { margin-top: .125rem; font-size: .875rem; color: var(--muted); }
-#albums button { width: 100%; margin-top: auto; padding-inline: .25rem; font-size: .9375rem; }
-#albums [role=status] { font-size: .875rem; scroll-margin-bottom: 1rem; }
-#albums [role=status]:empty { display: block; margin-top: -.75rem; }
-#albums [role=status] :is(button, .button) { display: flex; margin-top: .5rem; padding-inline: .5rem; font-size: .9375rem; border-radius: .5rem; overflow-wrap: anywhere; }
-.set-end { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem; margin-top: 2rem; }
+#albums b, #albums small { overflow-wrap: anywhere; }
+#albums li > a :is(b, small) { display: block; line-height: 1.3; }
+#albums li > a b { margin-top: .375rem; font-size: .8125rem; }
+#albums small { font-size: .75rem; color: var(--muted); }
+#albums li > button { width: 100%; margin-top: auto; padding-inline: .25rem; font-size: .875rem; }
+#albums #message { grid-column: 1 / -1; gap: .75rem; padding: .75rem 1rem; background: var(--surface); border: 1px solid var(--edge); border-radius: .5rem; scroll-margin-block: 1rem; }
+#message p > * { display: block; }
+#message .actions:empty { display: none; }
+#message .actions > * { max-width: 100%; overflow-wrap: anywhere; }
 
 /* Everything else */
 footer { display: grid; gap: .75rem; margin-top: 3rem; padding-top: .5rem; border-top: 1px solid var(--line); }
@@ -92,19 +94,18 @@ summary { min-height: 2.75rem; padding: .625rem 0; font-weight: 600; cursor: poi
 
 @media (min-width: 48rem) {
   main { padding: 1.5rem 2rem 4rem; }
-  .hero { justify-content: flex-start; gap: 1rem; }
-  .hero > :first-child { min-width: 11rem; } /* Keeps the arrows still from letter to letter. */
+  .hero { justify-content: flex-start; }
+  .hero h2 { min-width: 14rem; } /* Keeps the arrows still from letter to letter. */
   #strip { display: grid; grid-template-columns: repeat(14, 1fr); gap: .25rem; margin-inline: 0; padding-inline: 0; }
-  #albums { grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: 2.5rem 1.5rem; }
+  #albums { grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr)); column-gap: 1rem; }
+  #albums li > a b { font-size: .875rem; }
 }
-/* Lines up the Play buttons in a row, and keeps them still when a message appears under one. */
+/* Lines up the Play buttons in a row. */
 @supports (grid-template-rows: subgrid) {
-  #albums { row-gap: 0; }
-  #albums li { display: grid; grid-row: span 3; grid-template-rows: subgrid; row-gap: .75rem; margin-bottom: 1.25rem; }
-  #albums [role=status]:empty { margin-top: 0; }
+  #albums li:not(#message) { display: grid; grid-row: span 2; grid-template-rows: subgrid; row-gap: .5rem; }
 }
 @media (min-width: 64rem) {
-  .cover, #albums a { border-radius: 8px; }
+  .cover, #albums li > a { border-radius: 8px; }
 }
 @media (forced-colors: active) {
   #strip [aria-current] { border-color: CanvasText; }

@@ -55,10 +55,9 @@
 
     <div id="today" hidden>
       <header class="hero">
-        <div aria-live="polite" aria-atomic="true">
-          <h2 id="heading" tabindex="-1"><span class="label">Today's letter</span> <span id="letter"></span></h2>
-          <p id="count"></p>
-        </div>
+        <h2 id="heading" tabindex="-1" aria-live="polite" aria-atomic="true">
+          <span class="label">Today's letter</span> <span id="letter"></span> <span id="count"></span>
+        </h2>
         <div class="step">
           <button id="previous"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
           <button id="next"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
@@ -69,7 +68,7 @@
       <section aria-labelledby="albums-title">
         <div class="set-head">
           <div>
-            <h3 id="albums-title" tabindex="-1"></h3>
+            <h3 id="albums-title" class="unseen">Albums</h3>
             <p class="muted">Choose a cover to open Spotify.</p>
           </div>
           <picture>
@@ -78,13 +77,8 @@
           </picture>
         </div>
         <ul id="albums"></ul>
-        <div class="set-end">
-          <div id="pages" class="actions">
-            <button id="set-previous">Previous 20</button>
-            <button id="set-next">Next 20</button>
-          </div>
-          <a class="button" href="spotify:">Open Spotify</a>
-        </div>
+        <p id="announce" class="unseen" role="status"></p>
+        <a class="button" href="spotify:">Open Spotify</a>
       </section>
     </div>
 

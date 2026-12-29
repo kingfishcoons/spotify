@@ -1,5 +1,5 @@
 import { canPlay, canSeeDevices, finishSignIn, getAccessToken, isSignedIn, redirectUri, signIn, signOut, SignInRequired } from './auth.js';
-import { albumSet, currentGroup, groupAlbums, GROUPS, stepGroup } from './letters.js';
+import { currentGroup, groupAlbums, GROUPS, stepGroup } from './letters.js';
 import { loadAlbums, PermissionRequired, startAlbum, startAlbumOn } from './spotify.js';
 
 const CLIENT_ID = 'az.clientId';
@@ -17,7 +17,6 @@ function el(tag, props = {}, ...children) {
 }
 
 const plural = (n) => `${n} ${n === 1 ? 'album' : 'albums'}`;
-let page = 0; // Which set of albums is showing. Starts again with each letter.
 let playing = false;
 
 /** Cover, title and artist, linked to the album in the Spotify app. */
@@ -30,12 +29,11 @@ function albumLink({ uri, image, name, artists }) {
 }
 
 function albumCard(album) {
-  const button = el('button', { className: 'primary', textContent: 'Play on Spotify' });
+  const button = el('button', { className: 'primary', textContent: 'Play' });
   button.setAttribute('aria-label', `Play ${album.name} on Spotify`);
-  const status = el('div');
-  status.setAttribute('role', 'status');
-  button.addEventListener('click', () => play(album, status));
-  return el('li', {}, albumLink(album), button, status);
+  const card = el('li', {}, albumLink(album), button);
+  button.addEventListener('click', () => play(album, card));
+  return card;
 }
 
 function renderToday(groups) {
@@ -46,11 +44,10 @@ function renderToday(groups) {
   if (!letter) return;
   localStorage.setItem(LETTER, letter);
 
-  const set = albumSet(groups.get(letter), page);
-  page = set.page;
+  const albums = groups.get(letter);
   $('letter').textContent = letter;
   $('letter').className = letter.length > 1 ? 'word' : '';
-  $('count').textContent = plural(set.total);
+  $('count').textContent = plural(albums.length);
   for (const [id, label, step] of [['previous', 'Previous letter', -1], ['next', 'Next letter', 1]]) {
     const text = `${label}: ${stepGroup(groups, letter, step)}`;
     $(id).setAttribute('aria-label', text);
@@ -58,11 +55,8 @@ function renderToday(groups) {
   }
   renderStrip(groups, letter);
 
-  $('albums-title').textContent = set.pages > 1 ? `Albums ${set.first}–${set.last} of ${set.total}` : 'Albums';
-  $('albums').replaceChildren(...set.items.map(albumCard));
-  $('pages').hidden = set.pages === 1;
-  $('set-previous').disabled = page === 0;
-  $('set-next').disabled = page === set.pages - 1;
+  $('albums').replaceChildren(...albums.map(albumCard));
+  $('announce').textContent = '';
 }
 
 /** The buttons are made once and then updated, so keyboard focus stays where it is. */
@@ -93,7 +87,6 @@ function renderStrip(groups, letter) {
 
 function goTo(letter) {
   localStorage.setItem(LETTER, letter);
-  page = 0;
   renderToday(groupAlbums(library().albums));
 }
 
@@ -102,69 +95,72 @@ function changeLetter(step) {
   goTo(stepGroup(groups, currentGroup(groups, localStorage.getItem(LETTER)), step));
 }
 
-function changeSet(step) {
-  page += step;
-  renderToday(groupAlbums(library().albums));
-  $('albums-title').focus({ preventScroll: true });
-  $('albums-title').scrollIntoView();
+const message = el('li', { id: 'message' });
+
+/**
+ * Shows a message about one album. It comes straight after the album, and the grid places it across
+ * the full width below that row, so it never covers a cover. `controls` are buttons and links.
+ */
+function tell(album, card, text, ...controls) {
+  message.replaceChildren(
+    el('p', {}, el('b', { textContent: album.name, dir: 'auto' }), el('span', { textContent: text })),
+    el('div', { className: 'actions' }, ...controls),
+  );
+  card.after(message);
+  message.scrollIntoView({ block: 'nearest' }); // It may be just off the screen.
+  $('announce').textContent = text; // Read out from here, because `message` moves around.
 }
 
-/** Messages go below the album they are about, so they never cover a cover. */
-function askToReconnect(status, text) {
+function reconnectButton() {
   const button = el('button', { textContent: 'Reconnect' });
   button.addEventListener('click', () => signIn(clientId()).catch(showError));
-  status.replaceChildren(text, button);
+  return button;
 }
 
 const openLink = (album) => el('a', { className: 'button', href: album.uri, textContent: 'Open album in Spotify' });
 
-function askWhere(album, devices, status) {
-  status.replaceChildren('Where should it play?', ...devices.map((device) => {
-    const button = el('button', { textContent: device.name, dir: 'auto' });
-    button.addEventListener('click', () => {
-      if (playing) return;
-      status.previousElementSibling.focus(); // This button is about to go, so go back to Play.
-      start(album, status, (getToken) => startAlbumOn(device, album.uri, getToken));
-    });
-    return button;
-  }));
+function deviceButton(device, album, card) {
+  const button = el('button', { textContent: device.name, dir: 'auto' });
+  button.addEventListener('click', () => {
+    if (playing) return;
+    card.querySelector('button').focus({ preventScroll: true }); // This button is about to go.
+    start(album, card, (getToken) => startAlbumOn(device, album.uri, getToken));
+  });
+  return button;
 }
 
-async function play(album, status) {
+async function play(album, card) {
   if (playing) return;
-  for (const other of document.querySelectorAll('#albums [role=status]')) other.replaceChildren();
   if (!canPlay()) {
-    askToReconnect(status, RECONNECT_TO_PLAY);
-    status.scrollIntoView({ block: 'nearest' });
+    tell(album, card, RECONNECT_TO_PLAY, reconnectButton());
     return;
   }
-  await start(album, status, (getToken) => startAlbum(album.uri, getToken, canSeeDevices()));
+  await start(album, card, (getToken) => startAlbum(album.uri, getToken, canSeeDevices()));
 }
 
 /** Runs `attempt` and shows how it went. */
-async function start(album, status, attempt) {
+async function start(album, card, attempt) {
   playing = true;
-  status.textContent = 'Starting…';
+  tell(album, card, 'Starting…');
   try {
     const result = await attempt((rejected) => getAccessToken(clientId(), rejected));
+    if (!card.isConnected) return; // The letter changed in the meantime.
     if (result.playing) {
-      status.textContent = `Playing on ${result.playing}`;
+      tell(album, card, `Playing on ${result.playing}`);
     } else if (result.choose) {
-      askWhere(album, result.choose, status);
+      tell(album, card, 'Where should it play?', ...result.choose.map((device) => deviceButton(device, album, card)));
     } else if (result.reconnect) {
-      askToReconnect(status, 'Spotify is idle. Reconnect so this page can find your devices, or press play in Spotify.');
-      status.append(openLink(album));
+      tell(album, card, 'Spotify is idle. Reconnect so this page can find your devices, or press play in Spotify.', reconnectButton(), openLink(album));
     } else {
-      status.replaceChildren('Spotify is asleep on your devices. Open the album and press play there.', openLink(album));
+      tell(album, card, 'Spotify is asleep on your devices. Open the album and press play there.', openLink(album));
     }
   } catch (err) {
-    status.replaceChildren();
-    if (err instanceof PermissionRequired) askToReconnect(status, RECONNECT_TO_PLAY);
-    else if (err instanceof SignInRequired) showError(err);
-    else status.textContent = err.message;
+    if (err instanceof SignInRequired) showError(err);
+    else if (!card.isConnected) return;
+    else if (err instanceof PermissionRequired) tell(album, card, RECONNECT_TO_PLAY, reconnectButton());
+    else tell(album, card, err.message);
   } finally {
     playing = false;
-    status.scrollIntoView({ block: 'nearest' }); // It may be just off the screen.
   }
 }
 
@@ -247,14 +243,11 @@ $('sign-in').addEventListener('click', () => signIn(clientId()).catch(showError)
 $('retry').addEventListener('click', refreshLibrary);
 $('previous').addEventListener('click', () => changeLetter(-1));
 $('next').addEventListener('click', () => changeLetter(1));
-$('set-previous').addEventListener('click', () => changeSet(-1));
-$('set-next').addEventListener('click', () => changeSet(1));
 $('refresh').addEventListener('click', refreshLibrary);
 $('change-id').addEventListener('click', () => { localStorage.removeItem(CLIENT_ID); render(); });
 $('sign-out').addEventListener('click', () => {
   signOut();
   localStorage.removeItem(LIBRARY);
-  page = 0;
   render();
 });
 

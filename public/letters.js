@@ -47,14 +47,3 @@ export function groupAlbums(albums) {
   }
   return groups;
 }
-
-const SET_SIZE = 20; // The most Spotify allows in one set.
-
-/** One set of a letter's albums. A `page` past the end gives the last set. */
-export function albumSet(albums, page) {
-  const pages = Math.max(1, Math.ceil(albums.length / SET_SIZE));
-  const at = Math.min(Math.max(page, 0), pages - 1);
-  const items = albums.slice(at * SET_SIZE, (at + 1) * SET_SIZE);
-  const first = at * SET_SIZE + 1;
-  return { items, page: at, pages, first, last: first + items.length - 1, total: albums.length };
-}
