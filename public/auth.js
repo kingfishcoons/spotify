@@ -4,14 +4,17 @@ const PENDING = 'az.pending';
 const TOKEN_URL = 'https://accounts.spotify.com/api/token';
 const EXPIRY_MARGIN_MS = 60_000;
 const PLAY_SCOPE = 'user-modify-playback-state';
-const SCOPES = `user-library-read ${PLAY_SCOPE}`;
+const DEVICES_SCOPE = 'user-read-playback-state';
+const SCOPES = `user-library-read ${PLAY_SCOPE} ${DEVICES_SCOPE}`;
 
 export class SignInRequired extends Error {}
 
 export const redirectUri = () => `${location.origin}/callback`;
 export const isSignedIn = () => Boolean(readTokens());
-/** False for sign-ins made before the page could play albums. */
-export const canPlay = () => Boolean(readTokens()?.scope?.split(' ').includes(PLAY_SCOPE));
+const hasScope = (scope) => Boolean(readTokens()?.scope?.split(' ').includes(scope));
+/** These are false for sign-ins made before the page asked for that permission. */
+export const canPlay = () => hasScope(PLAY_SCOPE);
+export const canSeeDevices = () => hasScope(DEVICES_SCOPE);
 export const signOut = () => localStorage.removeItem(TOKENS);
 
 function readTokens() {

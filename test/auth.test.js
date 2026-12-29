@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canPlay, getAccessToken } from '../public/auth.js';
+import { canPlay, canSeeDevices, getAccessToken } from '../public/auth.js';
 
 const PLAY = 'user-library-read user-modify-playback-state';
 const store = new Map();
@@ -20,6 +20,14 @@ test('older sign-ins cannot play', () => {
   assert.equal(canPlay(), false);
   signedInWith({ scope: 'user-library-read' });
   assert.equal(canPlay(), false);
+});
+
+test('sign-ins from before the device list can still play', () => {
+  signedInWith({ scope: PLAY });
+  assert.equal(canPlay(), true);
+  assert.equal(canSeeDevices(), false);
+  signedInWith({ scope: `${PLAY} user-read-playback-state` });
+  assert.equal(canSeeDevices(), true);
 });
 
 test('keeps the granted scope when a refresh leaves it out', async (t) => {

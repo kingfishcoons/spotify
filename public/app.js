@@ -1,10 +1,11 @@
-import { canPlay, finishSignIn, getAccessToken, isSignedIn, redirectUri, signIn, signOut, SignInRequired } from './auth.js';
+import { canPlay, canSeeDevices, finishSignIn, getAccessToken, isSignedIn, redirectUri, signIn, signOut, SignInRequired } from './auth.js';
 import { albumSet, currentGroup, groupAlbums, GROUPS, stepGroup } from './letters.js';
-import { loadAlbums, PlayPermissionRequired, playAlbum } from './spotify.js';
+import { loadAlbums, PermissionRequired, startAlbum, startAlbumOn } from './spotify.js';
 
 const CLIENT_ID = 'az.clientId';
 const LIBRARY = 'az.library';
 const LETTER = 'az.letter';
+const RECONNECT_TO_PLAY = 'To play from here, Spotify needs you to connect again. Your albums and letter are kept.';
 const $ = (id) => document.getElementById(id);
 const clientId = () => localStorage.getItem(CLIENT_ID);
 const library = () => JSON.parse(localStorage.getItem(LIBRARY));
@@ -109,31 +110,61 @@ function changeSet(step) {
 }
 
 /** Messages go below the album they are about, so they never cover a cover. */
-function askToReconnect(status) {
+function askToReconnect(status, text) {
   const button = el('button', { textContent: 'Reconnect' });
   button.addEventListener('click', () => signIn(clientId()).catch(showError));
-  status.replaceChildren('To play from here, Spotify needs you to connect again. Your albums and letter are kept.', button);
+  status.replaceChildren(text, button);
+}
+
+const openLink = (album) => el('a', { className: 'button', href: album.uri, textContent: 'Open album in Spotify' });
+
+function askWhere(album, devices, status) {
+  status.replaceChildren('Where should it play?', ...devices.map((device) => {
+    const button = el('button', { textContent: device.name, dir: 'auto' });
+    button.addEventListener('click', () => {
+      if (playing) return;
+      status.previousElementSibling.focus(); // This button is about to go, so go back to Play.
+      start(album, status, (getToken) => startAlbumOn(device, album.uri, getToken));
+    });
+    return button;
+  }));
 }
 
 async function play(album, status) {
   if (playing) return;
   for (const other of document.querySelectorAll('#albums [role=status]')) other.replaceChildren();
   if (!canPlay()) {
-    askToReconnect(status);
+    askToReconnect(status, RECONNECT_TO_PLAY);
+    status.scrollIntoView({ block: 'nearest' });
     return;
   }
+  await start(album, status, (getToken) => startAlbum(album.uri, getToken, canSeeDevices()));
+}
+
+/** Runs `attempt` and shows how it went. */
+async function start(album, status, attempt) {
   playing = true;
   status.textContent = 'Starting…';
   try {
-    await playAlbum(album.uri, (rejected) => getAccessToken(clientId(), rejected));
-    status.textContent = 'Playing on Spotify';
+    const result = await attempt((rejected) => getAccessToken(clientId(), rejected));
+    if (result.playing) {
+      status.textContent = `Playing on ${result.playing}`;
+    } else if (result.choose) {
+      askWhere(album, result.choose, status);
+    } else if (result.reconnect) {
+      askToReconnect(status, 'Spotify is idle. Reconnect so this page can find your devices, or press play in Spotify.');
+      status.append(openLink(album));
+    } else {
+      status.replaceChildren('Spotify is asleep on your devices. Open the album and press play there.', openLink(album));
+    }
   } catch (err) {
     status.replaceChildren();
-    if (err instanceof PlayPermissionRequired) askToReconnect(status);
+    if (err instanceof PermissionRequired) askToReconnect(status, RECONNECT_TO_PLAY);
     else if (err instanceof SignInRequired) showError(err);
     else status.textContent = err.message;
   } finally {
     playing = false;
+    status.scrollIntoView({ block: 'nearest' }); // It may be just off the screen.
   }
 }
 

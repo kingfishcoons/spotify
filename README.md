@@ -5,7 +5,7 @@ Work through your saved Spotify albums from A to Z, plus numbers.
 It shows one letter at a time, starting at A, with only the albums under that letter. The order is A to Z, 0–9, then Other, and back to A. Letters with no albums are skipped. Your place is remembered in your browser.
 
 - Click a cover or title to open the album in the Spotify app.
-- Press **Play on Spotify** to start it straight away. Spotify must already be open on one of your devices.
+- Press **Play on Spotify** to start it straight away. If Spotify is open but idle, it plays on that device, or asks which one if there are several.
 - Use the arrows or the strip of letters to move. **All letters** shows how many albums each one has.
 - Letters with more than 20 albums are split into sets of 20.
 
@@ -19,7 +19,7 @@ You need [Node.js](https://nodejs.org) 20 or newer and Spotify Premium.
 
 Your Client ID, sign-in, album list and current letter are kept in your browser. The client secret is never needed.
 
-The page asks Spotify for permission to read your library and to control playback. If you connected before the Play button existed, pressing it asks you to connect again. Everything else works without that.
+The page asks Spotify for permission to read your library, control playback and see your devices. If you connected before it asked for all of these, it asks you to connect again when one is needed. Everything else works without that.
 
 ## Host it behind a proxy
 
