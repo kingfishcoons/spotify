@@ -9,7 +9,7 @@ It shows one letter at a time, starting at A, with only the albums under that le
 - **Play** marks the album as played, with the date. **Undo** takes that back, and **Clear** by the date does it later.
 - **Open album in Spotify** only marks the album when Spotify is asleep, because then it's the way to play it. The page says so when it will.
 - The day after you play something, the page moves on to the next letter with something unplayed. If you miss a day, the letter waits for you.
-- Albums you've played move to **Played**, below the others. When you've played them all, you can start again from A. The old dates are kept.
+- Albums you've played move to **Played**, below the others, and are greyed out. When you've played them all, you can start again from A. The old dates are kept.
 - Use the arrows or the strip of letters to move. **All letters** shows how many albums each one has.
 
 ## Run it
@@ -45,7 +45,7 @@ Set `HOST` to the address the proxy should reach (and `PORT` if 3000 is taken), 
 
 ## Design
 
-The page follows [Spotify's design guidelines](https://developer.spotify.com/documentation/design): covers are never cropped, covered or dimmed, and the Spotify logo sits with the albums. There are two deliberate differences. Every album under a letter is shown at once, where the guidelines suggest at most 20. Titles and artists are shown once you choose a cover, not beside each one. The logo files are Spotify's own and must not be edited. The page's own controls avoid Spotify's green.
+The page follows [Spotify's design guidelines](https://developer.spotify.com/documentation/design): covers are never cropped or covered, and the Spotify logo sits with the albums. There are three deliberate differences. Played covers are greyed out, though the guidelines ask for artwork not to be altered. Every album under a letter is shown at once, where the guidelines suggest at most 20. Titles and artists are shown once you choose a cover, not beside each one. The logo files are Spotify's own and must not be edited. The page's own controls avoid Spotify's green.
 
 ## Tests
 

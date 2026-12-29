@@ -73,7 +73,7 @@ progress { display: block; width: 100%; height: .5rem; accent-color: var(--text)
 #notice { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; }
 #notice p { flex: 1 1 12rem; }
 
-/* Albums. Covers are never cropped, covered or tinted. */
+/* Albums. Covers are never cropped or covered. */
 .set-head { display: flex; align-items: center; justify-content: space-between; gap: 1.5rem; margin: .875rem 0; }
 .logo { display: block; width: 96px; height: auto; }
 .covers { display: grid; grid-template-columns: repeat(auto-fill, minmax(6rem, 1fr)); gap: .5rem; margin-bottom: 1.5rem; }
@@ -81,8 +81,9 @@ progress { display: block; width: 100%; height: .5rem; accent-color: var(--text)
 .covers button:hover { outline: 2px solid var(--edge); outline-offset: 2px; }
 .covers button:focus-visible { outline: 3px solid var(--text); }
 #played h3 { margin-bottom: .75rem; padding-top: 1rem; font-size: 1rem; border-top: 1px solid var(--line); }
-/* Spotify asks for artwork not to be altered, so played albums have their own part of the page instead.
-   To grey them out as well, add: #played-albums .cover { filter: grayscale(1); opacity: .5; } */
+/* A deliberate exception to Spotify's guidelines, which ask for artwork not to be altered. */
+#played-albums img { filter: grayscale(1); opacity: .5; }
+#played-albums .no-cover { color: var(--muted); }
 .cover { display: block; width: 100%; height: auto; aspect-ratio: 1; object-fit: contain; border-radius: 4px; }
 .no-cover { display: flex; flex-direction: column; justify-content: center; padding: .375rem; overflow: hidden; text-align: start; font-size: .75rem; line-height: 1.25; overflow-wrap: anywhere; background: var(--surface); border: 1px solid var(--line); }
 .no-cover > * { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
