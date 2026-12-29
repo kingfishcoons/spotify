@@ -6,7 +6,8 @@ const sleep = (seconds) => new Promise((resolve) => setTimeout(resolve, seconds 
 
 /** Spotify needs the listener to connect again and allow more. */
 export class PermissionRequired extends Error {}
-class NoDevice extends Error {}
+/** There is nothing to play on, or the chosen device has gone. */
+export class NoDevice extends Error {}
 
 /** GET JSON from Spotify. */
 export async function get(url, getToken, wait = sleep) {
@@ -50,46 +51,16 @@ async function request(url, getToken, { wait = sleep, explain = () => {}, ...opt
   }
 }
 
-/**
- * Starts an album where Spotify is active, or else on the only device that is open. Resolves to one of:
- * `{ playing }` (the device's name, if known), `{ choose }` (devices to pick from),
- * `{ asleep: true }` (no device can play) or `{ reconnect: true }` (not allowed to look for devices).
- */
-export async function startAlbum(uri, getToken, canSeeDevices) {
-  try {
-    await playAlbum(uri, getToken);
-    return { playing: 'Spotify' };
-  } catch (err) {
-    if (!(err instanceof NoDevice)) throw err;
-  }
-  if (!canSeeDevices) return { reconnect: true };
-  // An app that is open but idle isn't active, so it has to be named.
-  let devices;
-  try {
-    devices = await loadDevices(getToken);
-  } catch (err) {
-    if (err instanceof PermissionRequired) return { reconnect: true };
-    throw err;
-  }
-  if (devices.length > 1) return { choose: devices };
-  return devices.length ? startAlbumOn(devices[0], uri, getToken) : { asleep: true };
-}
-
-/** Starts an album on one device. Resolves like `startAlbum`. */
-export async function startAlbumOn(device, uri, getToken) {
-  try {
-    await playAlbum(uri, getToken, { deviceId: device.id });
-    return { playing: device.name };
-  } catch (err) {
-    if (err instanceof NoDevice) return { asleep: true };
-    throw err;
-  }
-}
-
-async function loadDevices(getToken) {
+/** The devices that can play, as `{ id, name, active }`. An app has to be open to be listed. */
+export async function loadDevices(getToken) {
   const res = await request(`${API}/me/player/devices`, getToken, { explain: explainPermission });
   const { devices } = await res.json();
-  return devices.filter((d) => d.id && !d.is_restricted).map(({ id, name }) => ({ id, name }));
+  return devices.filter((d) => d.id && !d.is_restricted).map((d) => ({ id: d.id, name: d.name, active: d.is_active }));
+}
+
+/** The device to suggest: the one already chosen, or the active one, or the only one. Otherwise the listener must choose. */
+export function suggestDevice(devices, chosenId) {
+  return devices.find((d) => d.id === chosenId) ?? devices.find((d) => d.active) ?? (devices.length === 1 ? devices[0] : null);
 }
 
 /** Plays on `deviceId`, or on whichever device is active. */

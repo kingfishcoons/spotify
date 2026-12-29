@@ -21,11 +21,6 @@ export function isLaterDay(at, now = new Date()) {
   return new Date(now).setHours(0, 0, 0, 0) > new Date(at).setHours(0, 0, 0, 0);
 }
 
-/** Unplayed albums first, each part in its usual order. */
-export function unplayedFirst(albums, state) {
-  return [...albums.filter((a) => !isPlayed(state, a.id)), ...albums.filter((a) => isPlayed(state, a.id))];
-}
-
 export const loadState = () => call('state');
 
 /** Saves one change: `play`, `undo`, `clear`, `letter`, `move` or `restart`. Resolves to the new state. */

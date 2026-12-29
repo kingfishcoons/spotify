@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { groupAlbums, stepGroup } from '../public/letters.js';
-import { isLaterDay, isPlayed, lastPlay, playedAt, saveChange, unplayedFirst } from '../public/listening.js';
+import { isLaterDay, isPlayed, lastPlay, playedAt, saveChange } from '../public/listening.js';
 
 const albums = ['Abbey Road', 'Aja', 'Blue', 'Debut', '1989'].map((name) => ({ id: name, name, artists: 'x' }));
 const groups = groupAlbums(albums);
@@ -19,10 +19,6 @@ test('the next letter is one with something unplayed', () => {
 test('it is the same letter if only that has something unplayed, and none when nothing has', () => {
   assert.equal(next('A', state(1, 'Aja', 'Blue', 'Debut', '1989')), 'A');
   assert.equal(next('A', state(1, ...albums.map((a) => a.id))), null);
-});
-
-test('played albums go last, each part in order', () => {
-  assert.deepEqual(unplayedFirst(groups.get('A'), state(1, 'Abbey Road')).map((a) => a.name), ['Aja', 'Abbey Road']);
 });
 
 test('starting again clears the marks but not the dates', () => {

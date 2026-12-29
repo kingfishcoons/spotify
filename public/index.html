@@ -72,14 +72,18 @@
         <div class="set-head">
           <div>
             <h3 id="albums-title" class="unseen">Albums</h3>
-            <p class="muted">Choose a cover to open Spotify.</p>
+            <p class="muted">Choose a cover to play it.</p>
           </div>
           <picture>
             <source srcset="/spotify-logo-white.svg" media="(prefers-color-scheme: dark)">
-            <img id="logo" src="/spotify-logo-black.svg" alt="Spotify" width="96" height="26">
+            <img class="logo" src="/spotify-logo-black.svg" alt="Spotify" width="96" height="26">
           </picture>
         </div>
-        <ul id="albums"></ul>
+        <ul id="albums" class="covers" aria-label="Not played yet"></ul>
+        <div id="played" hidden>
+          <h3 id="played-title">Played</h3>
+          <ul id="played-albums" class="covers" aria-labelledby="played-title"></ul>
+        </div>
         <p id="announce" class="unseen" role="status"></p>
         <a class="button" href="spotify:">Open Spotify</a>
       </section>
@@ -99,5 +103,47 @@
       <p class="muted">Don't have the app? <a href="https://www.spotify.com/download/" target="_blank" rel="noopener">Get Spotify Free</a></p>
     </footer>
   </main>
+
+  <dialog id="panel" aria-labelledby="panel-title">
+    <div class="sheet">
+      <div class="sheet-head">
+        <picture>
+          <source srcset="/spotify-logo-white.svg" media="(prefers-color-scheme: dark)">
+          <img class="logo" src="/spotify-logo-black.svg" alt="Spotify" width="96" height="26">
+        </picture>
+        <button id="panel-close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      </div>
+      <div class="sheet-body">
+        <div class="about">
+          <div id="panel-cover"></div>
+          <div>
+            <h2 id="panel-title" tabindex="-1" dir="auto" autofocus></h2>
+            <p id="panel-artists" dir="auto"></p>
+            <p id="panel-date" class="muted"><span></span> <button id="panel-clear">Clear</button></p>
+          </div>
+        </div>
+        <fieldset>
+          <legend>Where to play</legend>
+          <div id="devices"></div>
+          <p id="devices-text" class="muted" role="status"></p>
+          <div class="actions">
+            <button id="look-again" class="quiet">Look again</button>
+            <button id="reconnect">Reconnect</button>
+          </div>
+        </fieldset>
+        <div id="message" class="box">
+          <p role="status"></p>
+          <div class="actions"></div>
+        </div>
+      </div>
+      <div class="sheet-foot">
+        <p id="opening-marks" class="muted">Opening it in Spotify will mark it as played.</p>
+        <div class="actions">
+          <button id="play" class="primary">Play</button>
+          <a id="open-album" class="button">Open album in Spotify</a>
+        </div>
+      </div>
+    </div>
+  </dialog>
 </body>
 </html>

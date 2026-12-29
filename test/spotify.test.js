@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { get, loadAlbums, PermissionRequired, playAlbum, startAlbum, startAlbumOn } from '../public/spotify.js';
+import { get, loadAlbums, loadDevices, NoDevice, PermissionRequired, playAlbum, suggestDevice } from '../public/spotify.js';
 
 const reply = (status, body = {}, headers = {}) => new Response(JSON.stringify(body), { status, headers });
 const item = (n) => ({ added_at: '2026-01-01T00:00:00Z', album: { id: `${n}`, name: `Album ${n}`, artists: [{ name: 'X' }, { name: 'Y' }], uri: `spotify:album:${n}`, images: [] } });
@@ -77,62 +77,41 @@ test('asks for permission when the sign-in cannot play', async (t) => {
 
 const URI = 'spotify:album:1';
 const token = async () => 't';
-const done = () => new Response(null, { status: 204 });
-const idle = () => failure(404, 'NO_ACTIVE_DEVICE');
 const phone = { id: 'p/1', name: 'Phone', is_restricted: false, is_active: false };
-const speaker = { id: 's2', name: 'Speaker', is_restricted: false, is_active: false };
-const urls = (mock) => mock.mock.calls.map((call) => call.arguments[0].replace('https://api.spotify.com/v1/me/player/', ''));
-
-test('uses the active device without looking for others', async (t) => {
-  const mock = mockFetch(t, [done()]);
-  assert.deepEqual(await startAlbum(URI, token, true), { playing: 'Spotify' });
-  assert.deepEqual(urls(mock), ['play']);
-});
-
-test('plays on the only idle device', async (t) => {
-  const mock = mockFetch(t, [idle(), reply(200, { devices: [phone] }), done()]);
-  assert.deepEqual(await startAlbum(URI, token, true), { playing: 'Phone' });
-  assert.deepEqual(urls(mock), ['play', 'devices', 'play?device_id=p%2F1']);
-  assert.deepEqual(JSON.parse(mock.mock.calls[2].arguments[1].body), { context_uri: URI });
-});
-
-test('asks when several devices could play, and starts nothing', async (t) => {
-  const mock = mockFetch(t, [idle(), reply(200, { devices: [phone, speaker] })]);
-  assert.deepEqual(await startAlbum(URI, token, true), { choose: [{ id: 'p/1', name: 'Phone' }, { id: 's2', name: 'Speaker' }] });
-  assert.equal(mock.mock.callCount(), 2);
-});
+const speaker = { id: 's2', name: 'Speaker', is_restricted: false, is_active: true };
 
 test('plays on the chosen device', async (t) => {
-  const mock = mockFetch(t, [done()]);
-  assert.deepEqual(await startAlbumOn(speaker, URI, token), { playing: 'Speaker' });
-  assert.deepEqual(urls(mock), ['play?device_id=s2']);
+  const mock = mockFetch(t, [new Response(null, { status: 204 })]);
+  await playAlbum(URI, token, { deviceId: 'p/1' });
+  const [url, options] = mock.mock.calls[0].arguments;
+  assert.equal(url, 'https://api.spotify.com/v1/me/player/play?device_id=p%2F1');
+  assert.deepEqual(JSON.parse(options.body), { context_uri: URI });
 });
 
-test('is asleep when there are no devices, or none it may use', async (t) => {
-  mockFetch(t, [
-    idle(), reply(200, { devices: [] }),
-    idle(), reply(200, { devices: [{ ...phone, is_restricted: true }, { ...speaker, id: null }] }),
-  ]);
-  assert.deepEqual(await startAlbum(URI, token, true), { asleep: true });
-  assert.deepEqual(await startAlbum(URI, token, true), { asleep: true });
+test('says when nothing is active, or the chosen device has gone', async (t) => {
+  mockFetch(t, [failure(404, 'NO_ACTIVE_DEVICE'), failure(404, undefined, 'Device not found'), failure(404, undefined, 'Not found')]);
+  await assert.rejects(playAlbum(URI, token), NoDevice);
+  await assert.rejects(playAlbum(URI, token, { deviceId: 's2' }), NoDevice);
+  await assert.rejects(playAlbum(URI, token), (err) => !(err instanceof NoDevice));
 });
 
-test('is asleep when the device has gone', async (t) => {
-  mockFetch(t, [idle(), reply(200, { devices: [phone] }), failure(404, undefined, 'Device not found'), failure(404, undefined, 'Device not found')]);
-  assert.deepEqual(await startAlbum(URI, token, true), { asleep: true });
-  assert.deepEqual(await startAlbumOn(speaker, URI, token), { asleep: true });
+test('lists the devices that can play', async (t) => {
+  mockFetch(t, [reply(200, { devices: [phone, { ...phone, id: 'x', is_restricted: true }, { ...phone, id: null }, speaker] })]);
+  assert.deepEqual(await loadDevices(token), [{ id: 'p/1', name: 'Phone', active: false }, { id: 's2', name: 'Speaker', active: true }]);
 });
 
-test('older sign-ins still play, and reconnect only to find devices', async (t) => {
-  const mock = mockFetch(t, [done(), idle(), idle(), failure(403, undefined, 'Insufficient client scope')]);
-  assert.deepEqual(await startAlbum(URI, token, false), { playing: 'Spotify' });
-  assert.deepEqual(await startAlbum(URI, token, false), { reconnect: true });
-  assert.equal(mock.mock.callCount(), 2);
-  assert.deepEqual(await startAlbum(URI, token, true), { reconnect: true });
+test('listing devices retries with a new token, and says when it is not allowed', async (t) => {
+  mockFetch(t, [reply(401), reply(200, { devices: [] }), failure(403, undefined, 'Insufficient client scope')]);
+  assert.deepEqual(await loadDevices(token), []);
+  await assert.rejects(loadDevices(token), PermissionRequired);
 });
 
-test('looking for devices retries with a new token', async (t) => {
-  const mock = mockFetch(t, [idle(), reply(401), reply(200, { devices: [phone] }), done()]);
-  assert.deepEqual(await startAlbum(URI, token, true), { playing: 'Phone' });
-  assert.equal(mock.mock.callCount(), 4);
+test('suggests the device already chosen, then the active one, then the only one', () => {
+  const [a, b, active] = [{ id: 'a' }, { id: 'b' }, { id: 'c', active: true }];
+  assert.equal(suggestDevice([a, b, active], 'a'), a);
+  assert.equal(suggestDevice([a, b, active], 'gone'), active);
+  assert.equal(suggestDevice([a, active]), active);
+  assert.equal(suggestDevice([a]), a);
+  assert.equal(suggestDevice([a, b]), null);
+  assert.equal(suggestDevice([]), null);
 });

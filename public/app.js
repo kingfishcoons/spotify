@@ -1,14 +1,14 @@
 import { canPlay, canSeeDevices, finishSignIn, getAccessToken, isSignedIn, redirectUri, signIn, signOut, SignInRequired } from './auth.js';
-import { currentGroup, groupAlbums, GROUPS, stepGroup } from './letters.js';
-import { isLaterDay, isPlayed, lastPlay, loadState, playedAt, saveChange, unplayedFirst } from './listening.js';
-import { loadAlbums, PermissionRequired, startAlbum, startAlbumOn } from './spotify.js';
+import { currentGroup, groupAlbums, groupOf, GROUPS, stepGroup } from './letters.js';
+import { isLaterDay, isPlayed, lastPlay, loadState, playedAt, saveChange } from './listening.js';
+import { loadAlbums, loadDevices, NoDevice, PermissionRequired, playAlbum, suggestDevice } from './spotify.js';
 
 const CLIENT_ID = 'az.clientId';
 const LIBRARY = 'az.library';
 const OLD_LETTER = 'az.letter'; // Where the letter was kept before the server shared it.
-const RECONNECT_TO_PLAY = 'To play from here, Spotify needs you to connect again. Your albums and letter are kept.';
 const $ = (id) => document.getElementById(id);
 const clientId = () => localStorage.getItem(CLIENT_ID);
+const getToken = (rejected) => getAccessToken(clientId(), rejected);
 const library = () => JSON.parse(localStorage.getItem(LIBRARY));
 
 function el(tag, props = {}, ...children) {
@@ -26,7 +26,8 @@ let playing = false;
 let saving = null; // The save in progress, if any.
 let listening = null; // The shared history, once it has loaded.
 let letter = null; // The letter on screen, which may be a moment ahead of the server's.
-let shown = ''; // What the album list was last drawn from.
+let shown = ''; // What the covers were last drawn from.
+let view = null; // The album in the panel and what is known about where to play it, while it is open.
 
 let queue = Promise.resolve();
 let waiting = 0;
@@ -69,48 +70,26 @@ async function settleLetter() {
   return isNewDay && letter === to ? `You played something under ${from} on ${showDate(at)}. ${to === from ? 'Still' : 'Now'} on ${to}.` : '';
 }
 
-/** Cover, title and artist, linked to the album in the Spotify app. */
-function albumLink({ uri, image, name, artists }) {
-  const cover = image
-    ? el('img', { className: 'cover', src: image, alt: '', loading: 'lazy', width: 300, height: 300 })
-    : el('span', { className: 'cover no-cover' });
-  return el('a', { href: uri }, cover,
-    el('b', { textContent: name, dir: 'auto' }), el('small', { textContent: artists, dir: 'auto' }));
+/** An album's cover, or its title and artist if there isn't one. */
+function coverOf({ image, name, artists }) {
+  const words = el('span', { className: 'cover no-cover' }, el('b', { textContent: name, dir: 'auto' }), el('small', { textContent: artists, dir: 'auto' }));
+  if (!image) return words;
+  const cover = el('img', { className: 'cover', src: image, alt: '', loading: 'lazy', width: 300, height: 300 });
+  cover.addEventListener('error', () => cover.replaceWith(words));
+  return cover;
 }
 
-function albumCard(album) {
-  const card = el('li', { className: played(album) ? 'played' : '' }, albumLink(album));
-  card.dataset.id = album.id;
-  const button = el('button', { className: 'primary', textContent: 'Play' });
-  button.setAttribute('aria-label', `Play ${album.name} on Spotify`);
-  button.addEventListener('click', () => play(album));
-  const controls = el('div', {}, button);
+function coverButton(album) {
   const at = playedAt(listening, album.id);
-  if (at) {
-    const line = el('div', { className: 'date' }, el('small', { textContent: `${played(album) ? 'Played' : 'Last played'} ${showDate(at)}` }));
-    if (played(album)) {
-      const clear = el('button', { textContent: 'Clear' });
-      clear.setAttribute('aria-label', `Clear the played mark from ${album.name}`);
-      clear.addEventListener('click', () => clearPlayed(album));
-      line.append(clear);
-    }
-    controls.append(line);
-  }
-  card.append(controls);
-  return card;
-}
-
-const cardOf = (album) => [...$('albums').children].find((item) => item.dataset.id === album.id);
-
-/** Updates an album where it is, so that it doesn't move while it is being used. The next full redraw sorts it. */
-function redraw(album) {
-  const old = cardOf(album);
-  if (!old) return;
-  const hadFocus = old.contains(document.activeElement) || message.contains(document.activeElement);
-  const card = albumCard(album);
-  old.replaceWith(card);
-  if (hadFocus) card.querySelector('.primary').focus({ preventScroll: true });
-  renderProgress(groupAlbums(library().albums));
+  const label = `${album.name} by ${album.artists}${played(album) ? `, played ${showDate(at)}` : ''}`;
+  const button = el('button', { title: label }, coverOf(album));
+  button.setAttribute('aria-label', label);
+  button.dataset.id = album.id;
+  button.addEventListener('click', () => {
+    history.pushState({ album: album.id }, ''); // So that Back closes the panel.
+    openPanel(album);
+  });
+  return el('li', {}, button);
 }
 
 const snapshot = () => JSON.stringify([letter, listening.pass, listening.listened]);
@@ -131,17 +110,15 @@ function renderToday(groups) {
   }
   renderStrip(groups);
 
-  $('albums').replaceChildren(...unplayedFirst(groups.get(letter), listening).map(albumCard));
-  $('announce').textContent = '';
-  renderProgress(groups);
-}
-
-/** The parts that change as albums are played. */
-function renderProgress(groups) {
-  shown = snapshot();
   const albums = groups.get(letter);
-  const done = albums.filter(played).length;
-  $('count').textContent = plural(albums.length) + (done ? `, ${done} played` : '');
+  const done = albums.filter(played);
+  $('albums').replaceChildren(...albums.filter(unplayed).map(coverButton));
+  $('albums').hidden = done.length === albums.length;
+  $('played-albums').replaceChildren(...done.map(coverButton));
+  $('played').hidden = !done.length;
+  $('announce').textContent = '';
+  shown = snapshot();
+  $('count').textContent = plural(albums.length) + (done.length ? `, ${done.length} played` : '');
   renderDone([...groups.values()].flat().every(played));
 }
 
@@ -216,13 +193,13 @@ function goToTop() {
   scrollTo(0, 0);
 }
 
-/** Marks an album as played after `news`, such as where it is playing. `from` is the letter it was played under. */
-async function markPlayed(album, from, news) {
+/** Marks an album as played after `news`, such as where it is playing. */
+async function markPlayed(album, news) {
   try {
-    if (!await save('play', { album: album.id, letter: from })) return;
+    if (!await save('play', { album: album.id, letter: groupOf(album.name) })) return;
   } catch (err) {
     const again = el('button', { textContent: 'Try marking it again' });
-    again.addEventListener('click', () => markPlayed(album, from, news), { once: true });
+    again.addEventListener('click', () => markPlayed(album, news), { once: true });
     tell(album, `${news} But it isn't marked as played. ${err.message}`, again);
     return;
   }
@@ -234,12 +211,13 @@ async function markPlayed(album, from, news) {
   if (next && next !== letter) {
     const go = el('button', { textContent: `Go to ${next}` });
     go.addEventListener('click', () => {
+      $('panel').close();
       goTo(next);
       goToTop();
     });
     controls.push(go);
   }
-  redraw(album);
+  showChange();
   tell(album, `${news} Marked as played.`, ...controls);
 }
 
@@ -250,7 +228,8 @@ async function undoPlay(album, at, button) {
     tell(album, `Not undone. ${err.message}`, button);
     return;
   }
-  redraw(album);
+  if (isShowing(album)) view.opened = false;
+  showChange();
   const text = played(album) ? `Back to played on ${showDate(playedAt(listening, album.id))}.` : 'Not marked as played any more.';
   tell(album, `${text} This doesn't stop the music.`);
 }
@@ -262,7 +241,8 @@ async function clearPlayed(album) {
     tell(album, `Not cleared. ${err.message}`);
     return;
   }
-  redraw(album);
+  if (isShowing(album)) view.opened = false;
+  showChange();
   tell(album, 'Not marked as played any more.');
 }
 
@@ -304,81 +284,193 @@ async function startAgain() {
   }
 }
 
-const message = el('li', { id: 'message', className: 'box' });
+const isShowing = (album) => view?.album.id === album.id;
 
-/**
- * Shows a message about one album. It comes straight after the album, and the grid places it across
- * the full width below that row, so it never covers a cover. `controls` are buttons and links.
- */
+/** Shows a change to the history: in the panel if it is open, as the covers are only sorted once it closes. */
+function showChange() {
+  if (view) renderPanel();
+  else render();
+}
+
+/** Shows a message about one album in its panel, or above the covers if that has been closed. */
 function tell(album, text, ...controls) {
-  const card = cardOf(album);
-  if (!card) { // Another letter is showing now.
-    note(`${album.name}: ${text}`, ...controls);
+  if (!isShowing(album)) {
+    note(text && `${album.name}: ${text}`, ...controls);
     return;
   }
-  message.replaceChildren(
-    el('p', {}, el('b', { textContent: album.name, dir: 'auto' }), el('span', { textContent: text })),
-    el('div', { className: 'actions' }, ...controls),
-  );
-  card.after(message);
-  message.scrollIntoView({ block: 'nearest' }); // It may be just off the screen.
-  $('announce').textContent = text; // Read out from here, because `message` moves around.
-}
-
-function reconnectButton() {
-  const button = el('button', { textContent: 'Reconnect' });
-  button.addEventListener('click', () => signIn(clientId()).catch(showError));
-  return button;
-}
-
-/** Opening the album from here counts as playing it, because Play was pressed first. */
-function openLink(album, from) {
-  const link = el('a', { className: 'button', href: album.uri, textContent: 'Open album in Spotify' });
-  link.addEventListener('click', () => markPlayed(album, from, 'Press play in Spotify.'), { once: true });
-  return link;
-}
-
-function deviceButton(device, album, from) {
-  const button = el('button', { textContent: device.name, dir: 'auto' });
-  button.addEventListener('click', () => {
-    if (playing) return;
-    cardOf(album)?.querySelector('.primary').focus({ preventScroll: true }); // This button is about to go.
-    start(album, from, (getToken) => startAlbumOn(device, album.uri, getToken));
+  keepFocus(() => {
+    const [words, actions] = $('message').children;
+    words.textContent = text;
+    actions.replaceChildren(...controls);
   });
-  return button;
+  if (text) $('message').scrollIntoView({ block: 'nearest' });
 }
 
-async function play(album) {
-  if (playing) return;
-  if (!canPlay()) {
-    tell(album, RECONNECT_TO_PLAY, reconnectButton());
-    return;
-  }
-  await start(album, letter, (getToken) => startAlbum(album.uri, getToken, canSeeDevices()));
+/** Makes a change to the panel. If that removes the button in use, focus goes to the main one. */
+function keepFocus(change) {
+  const canUse = (node) => $('panel').contains(node) && node.getClientRects().length > 0;
+  const hadFocus = canUse(document.activeElement);
+  change();
+  if (hadFocus && !canUse(document.activeElement)) $($('play').hidden ? 'open-album' : 'play').focus({ preventScroll: true });
 }
 
-/** Runs `attempt`, shows how it went, and marks the album as played if Spotify started it. */
-async function start(album, from, attempt) {
-  playing = true;
-  tell(album, 'Starting…');
-  try {
-    const result = await attempt((rejected) => getAccessToken(clientId(), rejected));
-    if (result.playing) {
-      await markPlayed(album, from, `Playing on ${result.playing}.`);
-    } else if (result.choose) {
-      tell(album, 'Where should it play?', ...result.choose.map((device) => deviceButton(device, album, from)));
-    } else if (result.reconnect) {
-      tell(album, 'Spotify is idle. Reconnect so this page can find your devices, or press play in Spotify.', reconnectButton(), openLink(album, from));
-    } else {
-      tell(album, 'Spotify is asleep on your devices. Open the album and press play there.', openLink(album, from));
+function openPanel(album) {
+  // `where` is `looking`, `found`, `failed`, or what stops it: `noDeviceAccess`, `noPlayAccess` or `signedOut`.
+  view = { album, where: 'looking', devices: [], chosenId: null, noDevice: false, opened: false };
+  $('panel-cover').replaceChildren(coverOf(album));
+  $('panel-title').textContent = album.name;
+  $('panel-artists').textContent = album.artists;
+  $('open-album').href = album.uri;
+  tell(album, '');
+  findDevices();
+  renderDevices();
+  $('panel').showModal();
+  document.querySelector('.sheet-body').scrollTop = 0;
+}
+
+/** Everything that follows closing the panel, however it was closed. */
+function panelClosed() {
+  const { album } = view;
+  view = null;
+  if (history.state?.album) history.back(); // Back itself has already left that entry.
+  if (!isSignedIn() || snapshot() !== shown) render();
+  const cover = document.querySelector(`.covers [data-id="${album.id}"]`);
+  (cover ?? $('heading')).focus({ preventScroll: true });
+  if (cover?.matches(':focus-visible')) cover.scrollIntoView({ block: 'nearest' }); // By keyboard, follow it.
+}
+
+/** Opens or closes the panel to match the browser's history, after Back, Forward or a reload. */
+function followHistory() {
+  const album = library()?.albums.find(({ id }) => id === history.state?.album);
+  if (!album) $('panel').close();
+  else if (!view && listening && isSignedIn()) openPanel(album);
+}
+
+/** Whether opening the album in Spotify is the way to play it, and so counts as playing it. */
+const openingMarks = () => !view.opened && (view.noDevice || (view.where === 'found' && !view.devices.length));
+
+function renderPanel() {
+  const { album, where, devices, noDevice } = view;
+  const at = playedAt(listening, album.id);
+  const asleep = !devices.length && (noDevice || where === 'found');
+  keepFocus(() => {
+    $('panel-date').hidden = !at;
+    $('panel-date').firstChild.textContent = at ? `${played(album) ? 'Played' : 'Last played'} ${showDate(at)}` : '';
+    $('panel-clear').hidden = !played(album);
+    $('look-again').hidden = !['found', 'failed'].includes(where);
+    $('reconnect').hidden = !['noDeviceAccess', 'noPlayAccess', 'signedOut'].includes(where);
+    $('opening-marks').hidden = !openingMarks();
+    $('play').hidden = ['noPlayAccess', 'signedOut'].includes(where) || (where === 'found' && !devices.length);
+    $('play').classList.toggle('primary', !asleep);
+    $('open-album').classList.toggle('primary', asleep);
+  });
+}
+
+function renderDevices() {
+  const { where, devices, chosenId, error } = view;
+  $('devices').replaceChildren(...devices.map((device) => {
+    const choice = el('input', { type: 'radio', name: 'device', value: device.id, checked: device.id === chosenId });
+    choice.addEventListener('change', () => { view.chosenId = device.id; });
+    return el('label', {}, choice, el('span', { textContent: device.name, dir: 'auto' }), device.active ? el('small', { className: 'muted', textContent: 'Active now' }) : '');
+  }));
+  $('devices-text').textContent = {
+    looking: 'Looking for your devices…',
+    found: devices.length ? '' : 'Spotify is asleep on your devices. Open the album there and press play.',
+    failed: `Your devices couldn't be listed, so Play uses the active one. ${error}`,
+    noDeviceAccess: 'Play uses whichever device is active. To choose one here, connect to Spotify again.',
+    noPlayAccess: 'To play from here, Spotify needs you to connect again. Your albums and letter are kept.',
+    signedOut: error,
+  }[where];
+  renderPanel();
+}
+
+/** Asks Spotify where the album could play. `view.search` lets Play wait for the answer. */
+function findDevices() {
+  const mine = view;
+  mine.search ??= (async () => {
+    try {
+      if (!canPlay()) throw new PermissionRequired();
+      if (!canSeeDevices()) {
+        mine.where = 'noDeviceAccess';
+        return;
+      }
+      mine.devices = await loadDevices(getToken);
+      mine.chosenId = suggestDevice(mine.devices, mine.chosenId)?.id ?? null;
+      mine.where = 'found';
+    } catch (err) {
+      mine.devices = [];
+      if (err instanceof SignInRequired) mine.where = 'signedOut';
+      else if (err instanceof PermissionRequired) mine.where = canPlay() ? 'noDeviceAccess' : 'noPlayAccess';
+      else mine.where = 'failed';
+      mine.error = err.message;
     }
+  })().then(() => {
+    mine.search = null;
+    if (view === mine) renderDevices();
+  });
+  return mine.search;
+}
+
+async function lookAgain() {
+  view.noDevice = false;
+  if (!$('message').querySelector('button')) tell(view.album, '');
+  $('devices-text').textContent = 'Looking for your devices…';
+  await findDevices();
+}
+
+/** Plays the album on the chosen device, and marks it as played if Spotify starts it. */
+async function play() {
+  if (playing) return;
+  playing = true;
+  const mine = view;
+  const { album } = mine;
+  tell(album, 'Starting…');
+  let device;
+  try {
+    await mine.search;
+    device = mine.devices.find(({ id }) => id === mine.chosenId);
+    if (mine.where === 'found' && !device) {
+      // With no devices at all, the panel already says what to do.
+      tell(album, mine.devices.length ? 'Choose where to play it first.' : '');
+      if (view === mine) $('devices').querySelector('input')?.focus();
+      return;
+    }
+    if (['noPlayAccess', 'signedOut'].includes(mine.where)) {
+      tell(album, '');
+      return;
+    }
+    await playAlbum(album.uri, getToken, { deviceId: device?.id });
+    mine.noDevice = false;
+    await markPlayed(album, `Playing on ${device?.name ?? 'Spotify'}.`);
   } catch (err) {
-    if (err instanceof SignInRequired) showError(err);
-    else if (err instanceof PermissionRequired) tell(album, RECONNECT_TO_PLAY, reconnectButton());
-    else tell(album, err.message);
+    await playFailed(err, mine, device);
   } finally {
     playing = false;
   }
+}
+
+async function playFailed(err, mine, device) {
+  if (err instanceof NoDevice) {
+    mine.noDevice = true;
+    if (view === mine && device) await findDevices();
+    tell(mine.album, device
+      ? `${device.name} can't be reached, so nothing is playing.${mine.devices.length ? ' Check where to play, then try again.' : ''}`
+      : 'Spotify isn\'t active on any device, so nothing is playing. Open the album there and press play.');
+  } else if (err instanceof SignInRequired || err instanceof PermissionRequired) {
+    mine.where = err instanceof SignInRequired ? 'signedOut' : 'noPlayAccess';
+    mine.error = err.message;
+    mine.devices = [];
+    tell(mine.album, view === mine ? '' : err.message);
+  } else {
+    tell(mine.album, err.message);
+  }
+  if (view === mine) renderDevices();
+}
+
+function openAlbum() {
+  if (!openingMarks()) return;
+  view.opened = true; // So that opening it twice counts once.
+  markPlayed(view.album, 'Press play in Spotify.');
 }
 
 function render() {
@@ -439,7 +531,7 @@ async function load({ refresh = false } = {}) {
     followServer();
     letter ??= localStorage.getItem(OLD_LETTER);
     if (refresh || !library()) {
-      const albums = await loadAlbums((rejected) => getAccessToken(clientId(), rejected), showProgress);
+      const albums = await loadAlbums(getToken, showProgress);
       if (!isSignedIn()) return; // Disconnected while loading.
       localStorage.setItem(LIBRARY, JSON.stringify({ albums, loadedAt: Date.now() }));
     }
@@ -472,7 +564,9 @@ async function catchUp() {
   $('error').textContent = '';
   if (playing || saving || !library() || snapshot() === shown) return;
   if ($('letter').textContent !== letter) note(''); // It may name the letter this page was on.
+  if (news) $('panel').close(); // It was left open on an earlier day.
   render();
+  if (view) renderPanel();
   if (news) note(news);
 }
 
@@ -494,7 +588,22 @@ $('sign-out').addEventListener('click', () => {
   localStorage.removeItem(LIBRARY);
   render();
 });
-document.addEventListener('visibilitychange', catchUp);
+$('panel-close').addEventListener('click', () => $('panel').close());
+$('panel').addEventListener('click', (event) => {
+  if (event.target === $('panel')) $('panel').close(); // Outside the sheet, which fills the dialog.
+});
+$('panel').addEventListener('close', panelClosed);
+$('panel-clear').addEventListener('click', () => clearPlayed(view.album));
+$('look-again').addEventListener('click', lookAgain);
+$('reconnect').addEventListener('click', () => signIn(clientId()).catch((err) => tell(view.album, err.message)));
+$('play').addEventListener('click', play);
+$('open-album').addEventListener('click', openAlbum);
+addEventListener('popstate', followHistory);
+history.scrollRestoration = 'manual'; // Otherwise closing the panel could undo a scroll to the top.
+document.addEventListener('visibilitychange', () => {
+  if (view && !playing && document.visibilityState === 'visible') findDevices(); // Spotify may have been opened.
+  catchUp();
+});
 
 try {
   await finishSignIn(clientId());
@@ -503,3 +612,4 @@ try {
 }
 render();
 if (isSignedIn()) await load();
+followHistory();
