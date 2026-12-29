@@ -21,14 +21,17 @@ export function groupOf(title) {
   return 'Other';
 }
 
-/** The next group with albums in it after `from`, wrapping round. `step` is 1 or -1. */
-export function stepGroup(groups, from, step = 1) {
+/**
+ * The next group after `from` with albums in it, wrapping round to `from` itself. `step` is 1 or -1.
+ * `wanted` can narrow down which albums count.
+ */
+export function stepGroup(groups, from, step = 1, wanted = () => true) {
   const start = GROUPS.indexOf(from);
   for (let n = 1; n <= GROUPS.length; n += 1) {
     const name = GROUPS[(start + n * step + GROUPS.length) % GROUPS.length];
-    if (groups.get(name).length) return name;
+    if (groups.get(name).some(wanted)) return name;
   }
-  return null; // The library is empty.
+  return null;
 }
 
 /** The saved group, or the next one with albums if it is empty. Starts at A. */

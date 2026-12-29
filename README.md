@@ -2,10 +2,12 @@
 
 Work through your saved Spotify albums from A to Z, plus numbers.
 
-It shows one letter at a time, starting at A, with only the albums under that letter. The order is A to Z, 0–9, then Other, and back to A. Letters with no albums are skipped. Your place is remembered in your browser.
+It shows one letter at a time, starting at A, with only the albums under that letter. The order is A to Z, 0–9, then Other, and back to A. Letters with no albums are skipped. Your place is remembered.
 
 - Click a cover or title to open the album in the Spotify app.
 - Press **Play** to start it straight away. If Spotify is open but idle, it plays on that device, or asks which one if there are several.
+- Press **✓** once you've listened to an album. The page notes the date and moves on to the next letter with something unheard. You can undo it.
+- Albums you've listened to stay under their letter, greyed and at the end. When you've heard them all, you can start again from A. The old dates are kept.
 - Use the arrows or the strip of letters to move. **All letters** shows how many albums each one has.
 
 ## Run it
@@ -16,13 +18,21 @@ You need [Node.js](https://nodejs.org) 20 or newer and Spotify Premium.
 2. Open <http://127.0.0.1:3000>. Use that address, because Spotify doesn't accept `localhost`.
 3. Follow the setup steps on the page. They have you create a free Spotify developer app with the redirect URI `http://127.0.0.1:3000/callback`, then paste in its Client ID.
 
-Your Client ID, sign-in, album list and current letter are kept in your browser. The client secret is never needed.
+Your Client ID, sign-in and album list are kept in your browser. The client secret is never needed.
 
 The page asks Spotify for permission to read your library, control playback and see your devices. If you connected before it asked for all of these, it asks you to connect again when one is needed. Everything else works without that.
 
+## Your listening history
+
+What you've listened to and the current letter are kept on the server, so your phone and computer share them. No Spotify sign-in is ever sent there. Refreshing your library, disconnecting, or removing an album from Spotify doesn't delete any history.
+
+It is one file, `history.json`, in the `data` folder, or in `DATA_DIR` if you set that. Back that file up if you care about it. If it is ever damaged, the page says so and leaves the file alone, so you can repair or restore it.
+
+The server has no login of its own. Anyone who can open the page can change the history, so only share the address with people you trust.
+
 ## Host it behind a proxy
 
-Set `HOST` to the address the proxy should reach (and `PORT` if 3000 is taken), then point an HTTPS proxy at it. Spotify needs HTTPS for any address other than 127.0.0.1. Register `https://your-address/callback` as the redirect URI. The setup page shows the exact value.
+Set `HOST` to the address the proxy should reach (and `PORT` if 3000 is taken), then point an HTTPS proxy at it. The proxy must pass on the original `Host` header. Set `DATA_DIR` to a folder outside this one, so that updates can't touch your history. Spotify needs HTTPS for any address other than 127.0.0.1. Register `https://your-address/callback` as the redirect URI. The setup page shows the exact value.
 
 ## How albums are grouped
 
