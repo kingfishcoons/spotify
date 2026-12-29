@@ -1,10 +1,10 @@
-// Serves the page on this computer only. No dependencies to install.
+// Serves the page, on this computer only unless HOST is set. No dependencies to install.
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const HOST = '127.0.0.1'; // Spotify accepts this address but not "localhost".
+const HOST = process.env.HOST || '127.0.0.1'; // Spotify accepts this address but not "localhost".
 const PORT = Number(process.env.PORT) || 3000;
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -14,7 +14,7 @@ const TYPES = {
 const FILES = new Set(['/index.html', '/style.css', '/app.js', '/auth.js', '/spotify.js', '/letters.js']);
 
 const server = createServer(async (req, res) => {
-  const { pathname } = new URL(req.url, `http://${HOST}`);
+  const { pathname } = new URL(req.url, 'http://127.0.0.1');
   const file = pathname === '/' || pathname === '/callback' ? '/index.html' : pathname;
   if (!FILES.has(file)) {
     res.writeHead(404).end('Not found');

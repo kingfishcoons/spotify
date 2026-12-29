@@ -14,6 +14,10 @@ You need [Node.js](https://nodejs.org) 20 or newer and Spotify Premium.
 
 Your Client ID, sign-in and album list are kept in your browser. The client secret is never needed.
 
+## Host it behind a proxy
+
+Set `HOST` to the address the proxy should reach (and `PORT` if 3000 is taken), then point an HTTPS proxy at it. Spotify needs HTTPS for any address other than 127.0.0.1. Register `https://your-address/callback` as the redirect URI. The setup page shows the exact value.
+
 ## How albums are grouped
 
 - A leading "The" is ignored, so "The Wall" is under W. "A" and "An" are kept.
