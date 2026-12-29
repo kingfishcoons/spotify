@@ -12,7 +12,8 @@
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-body { margin: 0; font: 1rem/1.5 system-ui, "Helvetica Neue", Helvetica, Arial, sans-serif; background: var(--page); color: var(--text); -webkit-text-size-adjust: 100%; }
+/* The insets keep clear of notches and gesture bars in the installed app. */
+body { margin: 0; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); font: 1rem/1.5 system-ui, "Helvetica Neue", Helvetica, Arial, sans-serif; background: var(--page); color: var(--text); -webkit-text-size-adjust: 100%; }
 main { max-width: 72rem; margin: 0 auto; padding: 1rem 1rem 3rem; }
 h1, h2, h3, p { margin: 0; }
 h1 { font-size: 1rem; }
@@ -95,7 +96,7 @@ html:has(dialog[open]) { overflow: hidden; }
 dialog { width: 100%; max-width: none; max-height: 90vh; max-height: 90dvh; margin: auto 0 0; padding: 0; overflow: hidden; color: inherit; background: var(--page); border: 0; border-radius: 1rem 1rem 0 0; }
 dialog[open] { display: flex; }
 dialog::backdrop { background: rgb(0 0 0 / .6); }
-.sheet { display: flex; flex-direction: column; width: 100%; min-height: 0; }
+.sheet { display: flex; flex-direction: column; width: 100%; min-height: 0; padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 .sheet-head { display: flex; align-items: center; justify-content: space-between; padding: .5rem .5rem .5rem 1rem; }
 .sheet-head button { width: 2.75rem; padding: 0; background: none; border-color: transparent; border-radius: 50%; }
 .sheet-head svg { width: 1.5rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
@@ -137,6 +138,7 @@ summary { min-height: 2.75rem; padding: .625rem 0; font-weight: 600; cursor: poi
   #strip { display: grid; grid-template-columns: repeat(14, 1fr); gap: .25rem; margin-inline: 0; padding-inline: 0; }
   .covers { grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr)); gap: .75rem; }
   dialog { width: 30rem; margin: auto; border-radius: 1rem; }
+  .sheet { padding: 0; }
   .about { grid-template-columns: 9rem 1fr; }
   .about h2 { font-size: 1.25rem; }
 }

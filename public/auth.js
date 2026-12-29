@@ -39,7 +39,8 @@ const randomString = () => base64url(crypto.getRandomValues(new Uint8Array(48)))
 export async function signIn(clientId) {
   const verifier = randomString();
   const state = randomString();
-  sessionStorage.setItem(PENDING, JSON.stringify({ verifier, state }));
+  // Not sessionStorage, as Android may bring the listener back in another window.
+  localStorage.setItem(PENDING, JSON.stringify({ verifier, state }));
   const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
   location.assign(`https://accounts.spotify.com/authorize?${new URLSearchParams({
     client_id: clientId,
@@ -56,8 +57,8 @@ export async function signIn(clientId) {
 export async function finishSignIn(clientId) {
   if (location.pathname !== '/callback') return;
   const params = new URLSearchParams(location.search);
-  const pending = JSON.parse(sessionStorage.getItem(PENDING));
-  sessionStorage.removeItem(PENDING);
+  const pending = JSON.parse(localStorage.getItem(PENDING));
+  localStorage.removeItem(PENDING);
   history.replaceState(null, '', '/');
 
   if (!pending || params.get('state') !== pending.state) {

@@ -31,6 +31,11 @@ export const saveChange = (name, fields) => call(name, {
   keepalive: true, // Finishes even if a link to Spotify takes over from this page.
 });
 
+let version = null; // The page's version when it was first heard of, and whether it has changed since.
+let outdated = false;
+/** Whether the server now has a newer page than this one. */
+export const isOutdated = () => outdated;
+
 async function call(name, options) {
   let res;
   try {
@@ -38,6 +43,9 @@ async function call(name, options) {
   } catch {
     throw new Error('This page can\'t reach its server. Check your connection, then try again.');
   }
+  const current = res.headers.get('App-Version');
+  version ??= current;
+  outdated = Boolean(current) && current !== version;
   const body = await res.json().catch(() => null);
   if (!res.ok || !body) throw new Error(body?.error ?? `The server returned an error (${res.status}). Please try again.`);
   return body;

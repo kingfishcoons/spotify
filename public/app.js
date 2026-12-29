@@ -1,6 +1,6 @@
 import { canPlay, canSeeDevices, finishSignIn, getAccessToken, isSignedIn, redirectUri, signIn, signOut, SignInRequired } from './auth.js';
 import { currentGroup, groupAlbums, groupOf, GROUPS, stepGroup } from './letters.js';
-import { isLaterDay, isPlayed, lastPlay, loadState, playedAt, saveChange } from './listening.js';
+import { isLaterDay, isOutdated, isPlayed, lastPlay, loadState, playedAt, saveChange } from './listening.js';
 import { loadAlbums, loadDevices, NoDevice, PermissionRequired, playAlbum, suggestDevice } from './spotify.js';
 
 const CLIENT_ID = 'az.clientId';
@@ -556,6 +556,10 @@ async function catchUp() {
   let news;
   try {
     await sync(loadState);
+    if (isOutdated() && !view && !playing && !saving) {
+      location.reload(); // The installed app has no reload button.
+      return;
+    }
     followServer();
     news = await settleLetter();
   } catch {

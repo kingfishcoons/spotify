@@ -1,0 +1,5 @@
+<!-- Source of icon-maskable-*.png and apple-touch-icon.png. The letters stay inside the central 80% circle. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#121212"/>
+  <path transform="translate(80 178.8) scale(1.544)" fill="#fff" fill-rule="evenodd" d="M0 100 34 0H58L92 100H68L61.1 79H30.9L24 100ZM37.9 59H54.1L46 35.3ZM100 47H146V67H100ZM154 0H228V19L183 80H228V100H154V81L199 20H154Z"/>
+</svg>

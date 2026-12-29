@@ -1,5 +1,7 @@
 // Serves the page and its shared history, on this computer only unless HOST is set. No dependencies to install.
+import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
+import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,17 +16,30 @@ const TYPES = {
   '.js': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.webmanifest': 'application/manifest+json',
 };
 const FILES = new Set([
   '/index.html', '/style.css', '/app.js', '/auth.js', '/spotify.js', '/letters.js', '/listening.js',
-  '/spotify-logo-black.svg', '/spotify-logo-white.svg',
+  '/spotify-logo-black.svg', '/spotify-logo-white.svg', '/manifest.webmanifest', '/apple-touch-icon.png',
+  '/icon-192.png', '/icon-512.png', '/icon-maskable-192.png', '/icon-maskable-512.png',
 ]);
+const pathOf = (file) => fileURLToPath(new URL(`./public${file}`, import.meta.url));
+
+/** Changes whenever the page does, so that an app left open can tell it is out of date. */
+function pageVersion() {
+  const hash = createHash('sha256');
+  for (const file of FILES) hash.update(readFileSync(pathOf(file)));
+  return hash.digest('hex').slice(0, 16);
+}
 
 export function createApp(dataDir) {
   const store = createStore(join(dataDir, 'history.json'));
+  const version = pageVersion();
   return createServer(async (req, res) => {
     const { pathname } = new URL(req.url, 'http://127.0.0.1');
     if (pathname.startsWith('/api/')) {
+      res.setHeader('App-Version', version);
       await handleApi(req, res, pathname.slice('/api/'.length), store);
       return;
     }
@@ -34,7 +49,7 @@ export function createApp(dataDir) {
       return;
     }
     try {
-      const body = await readFile(fileURLToPath(new URL(`./public${file}`, import.meta.url)));
+      const body = await readFile(pathOf(file));
       res.writeHead(200, { 'Content-Type': TYPES[extname(file)], 'Cache-Control': 'no-store' });
       res.end(body);
     } catch {

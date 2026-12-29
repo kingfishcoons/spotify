@@ -24,6 +24,12 @@ Your Client ID, sign-in and album list are kept in your browser. The client secr
 
 The page asks Spotify for permission to read your library, control playback and see your devices. If you connected before it asked for all of these, it asks you to connect again when one is needed. Everything else works without that.
 
+## Install it
+
+Over HTTPS, the page can be installed as an app. In Chrome or Brave on Android, use **Install app** or **Add to Home screen** in the menu. On an iPhone, use **Share**, then **Add to Home Screen**. It still needs to reach the server. When the page has been updated, the app reloads itself the next time you return to it.
+
+The icon is drawn in `icon/`, and the PNG files in `public/` are made from it.
+
 ## Your history
 
 What you've played and the current letter are kept on the server, so your phone and computer share them. No Spotify sign-in is ever sent there. Refreshing your library, disconnecting, or removing an album from Spotify doesn't delete any history.
