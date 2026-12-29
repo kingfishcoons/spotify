@@ -1,14 +1,16 @@
 // The JSON API for the shared history. One small change per request, so devices can't undo each other's.
-import { isAlbumId, isLetter, isPass } from './store.js';
+import { isAlbumId, isDate, isLetter, isPass } from './store.js';
 
 const MAX_BODY_BYTES = 1024;
-const optional = (check) => (value) => value === undefined || check(value);
+const orNull = (check) => (value) => value === null || check(value);
 
 // What each change accepts.
 const FIELDS = {
-  mark: { album: isAlbumId, letter: isLetter },
-  unmark: { album: isAlbumId, letter: optional(isLetter) },
-  letter: { letter: isLetter, ifUnset: optional((value) => typeof value === 'boolean') },
+  play: { album: isAlbumId, letter: isLetter },
+  undo: { album: isAlbumId, at: isDate },
+  clear: { album: isAlbumId },
+  letter: { letter: isLetter },
+  move: { from: orNull(isLetter), to: isLetter, played: orNull(isDate) },
   restart: { pass: isPass },
 };
 
@@ -69,7 +71,7 @@ export async function handleApi(req, res, name, store) {
     body = await answer(req, name, store);
   } catch (err) {
     status = err.status ?? 500;
-    body = { error: err.status ? err.message : 'Your listening history can\'t be read or saved on the server. Nothing was changed.' };
+    body = { error: err.status ? err.message : 'Your history can\'t be read or saved on the server. Nothing was changed.' };
     if (!err.status) console.error(`History: ${err.message}`);
   }
   const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' };

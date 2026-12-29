@@ -1,23 +1,39 @@
-// What has been listened to. It is kept on the server, so every device shares it.
+// What has been played. It is kept on the server, so every device shares it.
 
-/** Whether an album has been listened to since the current time through the alphabet began. */
-export const isHeard = (state, id) => state.listened[id]?.at(-1)?.pass === state.pass;
+const playsOf = (state, id) => state.listened[id] ?? [];
 
-/** When an album was last listened to, if ever. */
-export const lastHeard = (state, id) => state.listened[id]?.at(-1)?.at ?? null;
+/** Whether an album has been played since the current time through the alphabet began. */
+export const isPlayed = (state, id) => playsOf(state, id).at(-1)?.pass === state.pass;
 
-/** Unheard albums first, each part in its usual order. */
-export function unheardFirst(albums, state) {
-  return [...albums.filter((a) => !isHeard(state, a.id)), ...albums.filter((a) => isHeard(state, a.id))];
+/** When an album was last played, if ever. */
+export const playedAt = (state, id) => playsOf(state, id).at(-1)?.at ?? null;
+
+/** When something was last played from the current letter, since moving to it. Older plays don't say their letter. */
+export function lastPlay(state) {
+  const times = Object.values(state.listened).flat()
+    .filter((play) => play.letter === state.letter && play.pass === state.pass && play.at >= (state.letterSince ?? ''))
+    .map((play) => play.at);
+  return times.sort().at(-1) ?? null;
+}
+
+/** Whether `now` is on a later day than `at`, going by this device's clock and time zone. */
+export function isLaterDay(at, now = new Date()) {
+  return new Date(now).setHours(0, 0, 0, 0) > new Date(at).setHours(0, 0, 0, 0);
+}
+
+/** Unplayed albums first, each part in its usual order. */
+export function unplayedFirst(albums, state) {
+  return [...albums.filter((a) => !isPlayed(state, a.id)), ...albums.filter((a) => isPlayed(state, a.id))];
 }
 
 export const loadState = () => call('state');
 
-/** Saves one change: `mark`, `unmark`, `letter` or `restart`. Resolves to the new state. */
+/** Saves one change: `play`, `undo`, `clear`, `letter`, `move` or `restart`. Resolves to the new state. */
 export const saveChange = (name, fields) => call(name, {
   method: 'POST',
   headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify(fields),
+  keepalive: true, // Finishes even if a link to Spotify takes over from this page.
 });
 
 async function call(name, options) {

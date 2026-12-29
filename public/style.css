@@ -56,7 +56,7 @@ progress { display: block; width: 100%; height: .5rem; accent-color: var(--text)
 #count { grid-area: 2 / 2; font-weight: 400; }
 .step { display: flex; gap: .5rem; }
 .step button { width: 3rem; height: 3rem; padding: 0; border-radius: 50%; }
-.step svg { width: 1.5rem; }
+.step svg { width: 1.5rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 #strip { display: flex; margin: .75rem -1rem 0; padding: .375rem 1rem; overflow-x: auto; scrollbar-width: none; border-block: 1px solid var(--line); }
 #strip::-webkit-scrollbar { display: none; }
 #strip li { display: flex; }
@@ -87,21 +87,19 @@ progress { display: block; width: 100%; height: .5rem; accent-color: var(--text)
 #albums li > a :is(b, small) { display: block; line-height: 1.3; }
 #albums li > a b { margin-top: .375rem; font-size: .8125rem; }
 #albums small { font-size: .75rem; color: var(--muted); }
-#albums li > div { display: flex; gap: .25rem; margin-top: auto; }
-#albums li > div > button { padding: .25rem; font-size: .875rem; }
-#albums .primary { flex: 1; }
-#albums .tick { flex: none; width: 2.75rem; }
-.tick svg, .tick-icon, .step svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.tick svg { width: 1.25rem; }
-.tick-icon { width: 1.1em; vertical-align: -.2em; }
-/* Listened albums are quieter, except for the cover, which must not be altered. */
-#albums .heard b { font-weight: 400; color: var(--muted); }
-#albums .heard button { color: var(--muted); background: none; border-color: var(--line); }
-#albums .heard .tick { background: var(--line); }
-#albums .heard button:hover { background: var(--surface); }
+#albums li > div { display: flex; flex-direction: column; margin-top: auto; }
+#albums .primary { padding: .25rem; font-size: .875rem; }
+.date { display: flex; align-items: center; justify-content: space-between; min-height: 2.75rem; margin-top: .25rem; }
+#albums .date small { min-width: 0; line-height: 1.3; overflow-wrap: normal; }
+.date button { flex: none; justify-content: flex-end; min-width: 2.75rem; padding: 0; font-size: .75rem; font-weight: 400; color: var(--muted); text-decoration: underline; text-underline-offset: .2em; background: none; border-color: transparent; }
+/* Played albums are quieter, except for the cover, which must not be altered. */
+#albums .played b { font-weight: 400; color: var(--muted); }
+#albums .played .primary { color: var(--muted); background: none; border-color: var(--line); }
+#albums .played .primary:hover { background: var(--surface); }
+
 #albums #message { grid-column: 1 / -1; gap: .75rem; margin-top: 0; scroll-margin-block: 1rem; }
 #message p > * { display: block; }
-#albums #message .actions { gap: .5rem; margin: 0; }
+#albums #message .actions { flex-direction: row; gap: .5rem; margin: 0; }
 #albums #message .actions > * { flex: none; padding: .5rem 1rem; font-size: 1rem; }
 
 /* Everything else */
@@ -121,7 +119,8 @@ summary { min-height: 2.75rem; padding: .625rem 0; font-weight: 600; cursor: poi
 }
 /* Lines up the Play buttons in a row. */
 @supports (grid-template-rows: subgrid) {
-  #albums li:not(#message) { display: grid; grid-row: span 2; grid-template-rows: subgrid; row-gap: .5rem; }
+  #albums li:not(#message) { display: grid; grid-row: span 2; grid-template: subgrid / minmax(0, 1fr); row-gap: .5rem; }
+  #albums li > div { margin-top: 0; }
 }
 @media (min-width: 64rem) {
   .cover, #albums li > a { border-radius: 8px; }

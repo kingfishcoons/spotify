@@ -1,6 +1,6 @@
 import { canPlay, canSeeDevices, finishSignIn, getAccessToken, isSignedIn, redirectUri, signIn, signOut, SignInRequired } from './auth.js';
 import { currentGroup, groupAlbums, GROUPS, stepGroup } from './letters.js';
-import { isHeard, lastHeard, loadState, saveChange, unheardFirst } from './listening.js';
+import { isLaterDay, isPlayed, lastPlay, loadState, playedAt, saveChange, unplayedFirst } from './listening.js';
 import { loadAlbums, PermissionRequired, startAlbum, startAlbumOn } from './spotify.js';
 
 const CLIENT_ID = 'az.clientId';
@@ -18,9 +18,12 @@ function el(tag, props = {}, ...children) {
 }
 
 const plural = (n) => `${n} ${n === 1 ? 'album' : 'albums'}`;
-const heard = (album) => isHeard(listening, album.id);
+const played = (album) => isPlayed(listening, album.id);
+const unplayed = (album) => !played(album);
+const showDate = (at) => new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+  .replaceAll(' ', '\u00a0'); // Keeps the date on one line.
 let playing = false;
-let saving = false;
+let saving = null; // The save in progress, if any.
 let listening = null; // The shared history, once it has loaded.
 let letter = null; // The letter on screen, which may be a moment ahead of the server's.
 let shown = ''; // What the album list was last drawn from.
@@ -37,45 +40,77 @@ async function sync(request) {
   } finally {
     waiting -= 1;
   }
+}
+
+/** Shows the server's letter, unless this page is still saving one of its own. */
+function followServer() {
   if (!waiting && listening.letter) letter = listening.letter;
 }
 
-async function loadListening() {
-  await sync(loadState);
-  const old = localStorage.getItem(OLD_LETTER);
-  if (listening.letter || !GROUPS.includes(old)) return;
-  await sync(() => saveChange('letter', { letter: old, ifUnset: true }));
+/**
+ * Settles which letter is current, and saves it if that has changed. After a play, the letter moves on
+ * when the page is next looked at on a later day. Gives a message if it moved.
+ */
+async function settleLetter() {
+  const groups = groupAlbums(library().albums);
+  const from = listening.letter;
+  letter = currentGroup(groups, letter);
+  if (!letter) return '';
+  const at = lastPlay(listening);
+  const isNewDay = from === letter && at && isLaterDay(at);
+  const to = isNewDay ? stepGroup(groups, letter, 1, unplayed) : letter;
+  if (!to || (to === from && !isNewDay)) return '';
+  try {
+    await sync(() => saveChange('move', { from, to, played: at }));
+  } catch {
+    return ''; // It will be tried again next time.
+  }
+  followServer();
+  return isNewDay && letter === to ? `You played something under ${from} on ${showDate(at)}. ${to === from ? 'Still' : 'Now'} on ${to}.` : '';
 }
 
 /** Cover, title and artist, linked to the album in the Spotify app. */
-function albumLink({ id, uri, image, name, artists }) {
+function albumLink({ uri, image, name, artists }) {
   const cover = image
     ? el('img', { className: 'cover', src: image, alt: '', loading: 'lazy', width: 300, height: 300 })
     : el('span', { className: 'cover no-cover' });
-  const link = el('a', { href: uri }, cover,
+  return el('a', { href: uri }, cover,
     el('b', { textContent: name, dir: 'auto' }), el('small', { textContent: artists, dir: 'auto' }));
-  const at = lastHeard(listening, id);
-  if (at) {
-    const date = new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
-      .replaceAll(' ', '\u00a0'); // Keeps the date on one line.
-    link.append(el('small', { textContent: `${isHeard(listening, id) ? 'Listened' : 'Last listened'} ${date}` }));
-  }
-  return link;
 }
 
 function albumCard(album) {
-  const done = heard(album);
-  const playButton = el('button', { className: 'primary', textContent: 'Play' });
-  playButton.setAttribute('aria-label', `Play ${album.name} on Spotify`);
-  const tick = el('button', { className: 'tick', title: done ? 'Mark as not listened' : 'Mark as listened' });
-  tick.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 13l5 5L19 7"/></svg>';
-  tick.setAttribute('aria-label', `Listened to ${album.name}`);
-  tick.setAttribute('aria-pressed', done);
-  const card = el('li', { className: done ? 'heard' : '' }, albumLink(album), el('div', {}, playButton, tick));
+  const card = el('li', { className: played(album) ? 'played' : '' }, albumLink(album));
   card.dataset.id = album.id;
-  playButton.addEventListener('click', () => play(album, card));
-  tick.addEventListener('click', () => (done ? unmark(album, card) : mark(album, card)));
+  const button = el('button', { className: 'primary', textContent: 'Play' });
+  button.setAttribute('aria-label', `Play ${album.name} on Spotify`);
+  button.addEventListener('click', () => play(album));
+  const controls = el('div', {}, button);
+  const at = playedAt(listening, album.id);
+  if (at) {
+    const line = el('div', { className: 'date' }, el('small', { textContent: `${played(album) ? 'Played' : 'Last played'} ${showDate(at)}` }));
+    if (played(album)) {
+      const clear = el('button', { textContent: 'Clear' });
+      clear.setAttribute('aria-label', `Clear the played mark from ${album.name}`);
+      clear.addEventListener('click', () => clearPlayed(album));
+      line.append(clear);
+    }
+    controls.append(line);
+  }
+  card.append(controls);
   return card;
+}
+
+const cardOf = (album) => [...$('albums').children].find((item) => item.dataset.id === album.id);
+
+/** Updates an album where it is, so that it doesn't move while it is being used. The next full redraw sorts it. */
+function redraw(album) {
+  const old = cardOf(album);
+  if (!old) return;
+  const hadFocus = old.contains(document.activeElement) || message.contains(document.activeElement);
+  const card = albumCard(album);
+  old.replaceWith(card);
+  if (hadFocus) card.querySelector('.primary').focus({ preventScroll: true });
+  renderProgress(groupAlbums(library().albums));
 }
 
 const snapshot = () => JSON.stringify([letter, listening.pass, listening.listened]);
@@ -85,14 +120,10 @@ function renderToday(groups) {
   $('today').hidden = !letter;
   $('empty').hidden = Boolean(letter);
   $('all').hidden = !letter;
-  shown = snapshot();
   if (!letter) return;
 
-  const albums = groups.get(letter);
-  const done = albums.filter(heard).length;
   $('letter').textContent = letter;
   $('letter').className = letter.length > 1 ? 'word' : '';
-  $('count').textContent = plural(albums.length) + (done ? `, ${done} listened` : '');
   for (const [id, label, step] of [['previous', 'Previous letter', -1], ['next', 'Next letter', 1]]) {
     const text = `${label}: ${stepGroup(groups, letter, step)}`;
     $(id).setAttribute('aria-label', text);
@@ -100,9 +131,18 @@ function renderToday(groups) {
   }
   renderStrip(groups);
 
-  $('albums').replaceChildren(...unheardFirst(albums, listening).map(albumCard));
+  $('albums').replaceChildren(...unplayedFirst(groups.get(letter), listening).map(albumCard));
   $('announce').textContent = '';
-  renderDone([...groups.values()].flat().every(heard));
+  renderProgress(groups);
+}
+
+/** The parts that change as albums are played. */
+function renderProgress(groups) {
+  shown = snapshot();
+  const albums = groups.get(letter);
+  const done = albums.filter(played).length;
+  $('count').textContent = plural(albums.length) + (done ? `, ${done} played` : '');
+  renderDone([...groups.values()].flat().every(played));
 }
 
 /** The buttons are made once and then updated, so keyboard focus stays where it is. */
@@ -154,17 +194,20 @@ function note(text, ...controls) {
   $('announce').textContent = text;
 }
 
-/** Saves one change and redraws. If it can't be saved, nothing on the page changes. */
+/**
+ * Saves one change. If it can't be saved, this throws and nothing on the page changes.
+ * A second press during a save is ignored, but a play waits its turn, because the music has started.
+ */
 async function save(name, fields) {
-  if (saving) return false;
-  saving = true;
+  if (saving && name !== 'play') return false;
+  while (saving) await saving.catch(() => {});
+  saving = sync(() => saveChange(name, fields));
   try {
-    await sync(() => saveChange(name, fields));
+    await saving;
     $('error').textContent = '';
-    render();
     return true;
   } finally {
-    saving = false;
+    saving = null;
   }
 }
 
@@ -173,56 +216,63 @@ function goToTop() {
   scrollTo(0, 0);
 }
 
-async function mark(album, card) {
-  const from = letter;
-  const next = stepGroup(groupAlbums(library().albums), from, 1, (other) => other.id !== album.id && !heard(other));
+/** Marks an album as played after `news`, such as where it is playing. `from` is the letter it was played under. */
+async function markPlayed(album, from, news) {
   try {
-    if (!await save('mark', { album: album.id, letter: next ?? from })) return;
+    if (!await save('play', { album: album.id, letter: from })) return;
   } catch (err) {
-    tell(album, card, `Not saved. ${err.message}`);
+    const again = el('button', { textContent: 'Try marking it again' });
+    again.addEventListener('click', () => markPlayed(album, from, news), { once: true });
+    tell(album, `${news} But it isn't marked as played. ${err.message}`, again);
     return;
   }
+  const at = playedAt(listening, album.id);
   const undo = el('button', { textContent: 'Undo' });
-  undo.addEventListener('click', async () => {
-    try {
-      if (!await save('unmark', { album: album.id, letter: from })) return;
-      note('');
-      tellAbout(album, 'Not marked as listened any more.');
-    } catch (err) {
-      showError(new Error(`That wasn't undone. ${err.message}`));
-    }
-  });
-  goToTop();
-  const place = next && `${next === from ? 'Still' : 'Now'} on ${next}.`;
-  note(`Marked ${album.name} as listened. ${place ?? 'That was the last one.'}`, undo);
-}
-
-async function unmark(album, card) {
-  try {
-    if (!await save('unmark', { album: album.id })) return;
-    note('');
-    tellAbout(album, 'Not marked as listened any more.');
-  } catch (err) {
-    tell(album, card, `Not saved. ${err.message}`);
+  undo.addEventListener('click', () => undoPlay(album, at, undo));
+  const controls = [undo];
+  const next = stepGroup(groupAlbums(library().albums), letter, 1, unplayed);
+  if (next && next !== letter) {
+    const go = el('button', { textContent: `Go to ${next}` });
+    go.addEventListener('click', () => {
+      goTo(next);
+      goToTop();
+    });
+    controls.push(go);
   }
+  redraw(album);
+  tell(album, `${news} Marked as played.`, ...controls);
 }
 
-/** Finds an album's new place in the list, and shows a message there. */
-function tellAbout(album, text) {
-  const card = [...$('albums').children].find((item) => item.dataset.id === album.id);
-  if (!card) return;
-  card.querySelector('.tick').focus({ preventScroll: true });
-  card.scrollIntoView({ block: 'nearest' });
-  tell(album, card, text);
+async function undoPlay(album, at, button) {
+  try {
+    if (!await save('undo', { album: album.id, at })) return;
+  } catch (err) {
+    tell(album, `Not undone. ${err.message}`, button);
+    return;
+  }
+  redraw(album);
+  const text = played(album) ? `Back to played on ${showDate(playedAt(listening, album.id))}.` : 'Not marked as played any more.';
+  tell(album, `${text} This doesn't stop the music.`);
 }
 
-/** Offers to start again once every album has been listened to. It takes a second press. */
+async function clearPlayed(album) {
+  try {
+    if (!await save('clear', { album: album.id })) return;
+  } catch (err) {
+    tell(album, `Not cleared. ${err.message}`);
+    return;
+  }
+  redraw(album);
+  tell(album, 'Not marked as played any more.');
+}
+
+/** Offers to start again once every album has been played. It takes a second press. */
 function renderDone(all) {
   $('done').hidden = !all;
   if (!all) return;
   const again = el('button', { className: 'primary', textContent: 'Start again from A' });
   $('done').replaceChildren(
-    el('p', {}, el('b', { textContent: 'You\'ve listened to every album.' })),
+    el('p', {}, el('b', { textContent: 'You\'ve played every album.' })),
     el('div', { className: 'actions' }, again),
   );
   again.addEventListener('click', () => {
@@ -235,7 +285,7 @@ function renderDone(all) {
     confirm.addEventListener('click', startAgain);
     // Cancel comes first, so a double press doesn't confirm.
     $('done').replaceChildren(
-      el('p', { textContent: 'Start again? No album will be marked any more. The dates you listened are kept.' }),
+      el('p', { textContent: 'Start again? No album will be marked any more. The dates you played them are kept.' }),
       el('div', { className: 'actions' }, cancel, confirm),
     );
     cancel.focus();
@@ -245,6 +295,8 @@ function renderDone(all) {
 async function startAgain() {
   try {
     if (!await save('restart', { pass: listening.pass })) return;
+    followServer();
+    render();
     goToTop();
     note(`Started again, on ${letter}.`);
   } catch (err) {
@@ -258,7 +310,12 @@ const message = el('li', { id: 'message', className: 'box' });
  * Shows a message about one album. It comes straight after the album, and the grid places it across
  * the full width below that row, so it never covers a cover. `controls` are buttons and links.
  */
-function tell(album, card, text, ...controls) {
+function tell(album, text, ...controls) {
+  const card = cardOf(album);
+  if (!card) { // Another letter is showing now.
+    note(`${album.name}: ${text}`, ...controls);
+    return;
+  }
   message.replaceChildren(
     el('p', {}, el('b', { textContent: album.name, dir: 'auto' }), el('span', { textContent: text })),
     el('div', { className: 'actions' }, ...controls),
@@ -274,48 +331,51 @@ function reconnectButton() {
   return button;
 }
 
-const openLink = (album) => el('a', { className: 'button', href: album.uri, textContent: 'Open album in Spotify' });
+/** Opening the album from here counts as playing it, because Play was pressed first. */
+function openLink(album, from) {
+  const link = el('a', { className: 'button', href: album.uri, textContent: 'Open album in Spotify' });
+  link.addEventListener('click', () => markPlayed(album, from, 'Press play in Spotify.'), { once: true });
+  return link;
+}
 
-function deviceButton(device, album, card) {
+function deviceButton(device, album, from) {
   const button = el('button', { textContent: device.name, dir: 'auto' });
   button.addEventListener('click', () => {
     if (playing) return;
-    card.querySelector('button').focus({ preventScroll: true }); // This button is about to go.
-    start(album, card, (getToken) => startAlbumOn(device, album.uri, getToken));
+    cardOf(album)?.querySelector('.primary').focus({ preventScroll: true }); // This button is about to go.
+    start(album, from, (getToken) => startAlbumOn(device, album.uri, getToken));
   });
   return button;
 }
 
-async function play(album, card) {
+async function play(album) {
   if (playing) return;
   if (!canPlay()) {
-    tell(album, card, RECONNECT_TO_PLAY, reconnectButton());
+    tell(album, RECONNECT_TO_PLAY, reconnectButton());
     return;
   }
-  await start(album, card, (getToken) => startAlbum(album.uri, getToken, canSeeDevices()));
+  await start(album, letter, (getToken) => startAlbum(album.uri, getToken, canSeeDevices()));
 }
 
-/** Runs `attempt` and shows how it went. */
-async function start(album, card, attempt) {
+/** Runs `attempt`, shows how it went, and marks the album as played if Spotify started it. */
+async function start(album, from, attempt) {
   playing = true;
-  tell(album, card, 'Starting…');
+  tell(album, 'Starting…');
   try {
     const result = await attempt((rejected) => getAccessToken(clientId(), rejected));
-    if (!card.isConnected) return; // The letter changed in the meantime.
     if (result.playing) {
-      tell(album, card, `Playing on ${result.playing}`);
+      await markPlayed(album, from, `Playing on ${result.playing}.`);
     } else if (result.choose) {
-      tell(album, card, 'Where should it play?', ...result.choose.map((device) => deviceButton(device, album, card)));
+      tell(album, 'Where should it play?', ...result.choose.map((device) => deviceButton(device, album, from)));
     } else if (result.reconnect) {
-      tell(album, card, 'Spotify is idle. Reconnect so this page can find your devices, or press play in Spotify.', reconnectButton(), openLink(album));
+      tell(album, 'Spotify is idle. Reconnect so this page can find your devices, or press play in Spotify.', reconnectButton(), openLink(album, from));
     } else {
-      tell(album, card, 'Spotify is asleep on your devices. Open the album and press play there.', openLink(album));
+      tell(album, 'Spotify is asleep on your devices. Open the album and press play there.', openLink(album, from));
     }
   } catch (err) {
     if (err instanceof SignInRequired) showError(err);
-    else if (!card.isConnected) return;
-    else if (err instanceof PermissionRequired) tell(album, card, RECONNECT_TO_PLAY, reconnectButton());
-    else tell(album, card, err.message);
+    else if (err instanceof PermissionRequired) tell(album, RECONNECT_TO_PLAY, reconnectButton());
+    else tell(album, err.message);
   } finally {
     playing = false;
   }
@@ -375,13 +435,17 @@ function showProgress(done, total) {
 async function load({ refresh = false } = {}) {
   showLoading(true);
   try {
-    if (!listening) await loadListening();
+    if (!listening) await sync(loadState);
+    followServer();
+    letter ??= localStorage.getItem(OLD_LETTER);
     if (refresh || !library()) {
       const albums = await loadAlbums((rejected) => getAccessToken(clientId(), rejected), showProgress);
       if (!isSignedIn()) return; // Disconnected while loading.
       localStorage.setItem(LIBRARY, JSON.stringify({ albums, loadedAt: Date.now() }));
     }
+    const news = await settleLetter();
     render();
+    if (news) note(news);
   } catch (err) {
     showError(err);
   } finally {
@@ -394,18 +458,22 @@ function reload(options) {
   load(options);
 }
 
-/** Picks up changes made on another device, when this page is looked at again. */
+/** Picks up a new day, and changes made on another device, when this page is looked at again. */
 async function catchUp() {
-  if (document.visibilityState !== 'visible' || !listening || !library() || !isSignedIn()) return;
+  if (document.visibilityState !== 'visible' || !listening || !library() || !isSignedIn() || playing || saving) return;
+  let news;
   try {
     await sync(loadState);
+    followServer();
+    news = await settleLetter();
   } catch {
     return; // Saving will say so if the server still can't be reached.
   }
   $('error').textContent = '';
-  if (saving || !library() || snapshot() === shown) return;
-  if ($('letter').textContent !== letter) note(''); // It names the letter this page was on.
+  if (playing || saving || !library() || snapshot() === shown) return;
+  if ($('letter').textContent !== letter) note(''); // It may name the letter this page was on.
   render();
+  if (news) note(news);
 }
 
 $('redirect').textContent = redirectUri();

@@ -6,8 +6,9 @@ It shows one letter at a time, starting at A, with only the albums under that le
 
 - Click a cover or title to open the album in the Spotify app.
 - Press **Play** to start it straight away. If Spotify is open but idle, it plays on that device, or asks which one if there are several.
-- Press **✓** once you've listened to an album. The page notes the date and moves on to the next letter with something unheard. You can undo it.
-- Albums you've listened to stay under their letter, greyed and at the end. When you've heard them all, you can start again from A. The old dates are kept.
+- Playing an album marks it as played, with the date. **Undo** takes that back, and **Clear** by the date does it later. Opening an album by its cover doesn't mark it.
+- The day after you play something, the page moves on to the next letter with something unplayed. If you miss a day, the letter waits for you.
+- Albums you've played are greyed, and go to the end of their letter the next time you see it. When you've played them all, you can start again from A. The old dates are kept.
 - Use the arrows or the strip of letters to move. **All letters** shows how many albums each one has.
 
 ## Run it
@@ -22,9 +23,9 @@ Your Client ID, sign-in and album list are kept in your browser. The client secr
 
 The page asks Spotify for permission to read your library, control playback and see your devices. If you connected before it asked for all of these, it asks you to connect again when one is needed. Everything else works without that.
 
-## Your listening history
+## Your history
 
-What you've listened to and the current letter are kept on the server, so your phone and computer share them. No Spotify sign-in is ever sent there. Refreshing your library, disconnecting, or removing an album from Spotify doesn't delete any history.
+What you've played and the current letter are kept on the server, so your phone and computer share them. No Spotify sign-in is ever sent there. Refreshing your library, disconnecting, or removing an album from Spotify doesn't delete any history.
 
 It is one file, `history.json`, in the `data` folder, or in `DATA_DIR` if you set that. Back that file up if you care about it. If it is ever damaged, the page says so and leaves the file alone, so you can repair or restore it.
 
