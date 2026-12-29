@@ -1,0 +1,12 @@
+{
+  "name": "spotify-a-z",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Work through your Spotify albums from A to Z",
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test"
+  }
+}
