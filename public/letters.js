@@ -21,6 +21,22 @@ export function groupOf(title) {
   return 'Other';
 }
 
+/** The next group with albums in it after `from`, wrapping round. `step` is 1 or -1. */
+export function stepGroup(groups, from, step = 1) {
+  const start = GROUPS.indexOf(from);
+  for (let n = 1; n <= GROUPS.length; n += 1) {
+    const name = GROUPS[(start + n * step + GROUPS.length) % GROUPS.length];
+    if (groups.get(name).length) return name;
+  }
+  return null; // The library is empty.
+}
+
+/** The saved group, or the next one with albums if it is empty. Starts at A. */
+export function currentGroup(groups, saved) {
+  const name = GROUPS.includes(saved) ? saved : GROUPS[0];
+  return groups.get(name).length ? name : stepGroup(groups, name);
+}
+
 /** Map of group name to sorted albums, in A to Z order. Empty groups are kept. */
 export function groupAlbums(albums) {
   const groups = new Map(GROUPS.map((name) => [name, []]));

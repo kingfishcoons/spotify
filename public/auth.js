@@ -3,11 +3,15 @@ const TOKENS = 'az.tokens';
 const PENDING = 'az.pending';
 const TOKEN_URL = 'https://accounts.spotify.com/api/token';
 const EXPIRY_MARGIN_MS = 60_000;
+const PLAY_SCOPE = 'user-modify-playback-state';
+const SCOPES = `user-library-read ${PLAY_SCOPE}`;
 
 export class SignInRequired extends Error {}
 
 export const redirectUri = () => `${location.origin}/callback`;
 export const isSignedIn = () => Boolean(readTokens());
+/** False for sign-ins made before the page could play albums. */
+export const canPlay = () => Boolean(readTokens()?.scope?.split(' ').includes(PLAY_SCOPE));
 export const signOut = () => localStorage.removeItem(TOKENS);
 
 function readTokens() {
@@ -18,6 +22,7 @@ function saveTokens(data, previous) {
   const tokens = {
     accessToken: data.access_token,
     refreshToken: data.refresh_token ?? previous?.refreshToken,
+    scope: data.scope ?? previous?.scope,
     expiresAt: Date.now() + data.expires_in * 1000,
   };
   localStorage.setItem(TOKENS, JSON.stringify(tokens));
@@ -37,7 +42,7 @@ export async function signIn(clientId) {
     client_id: clientId,
     response_type: 'code',
     redirect_uri: redirectUri(),
-    scope: 'user-library-read',
+    scope: SCOPES,
     state,
     code_challenge_method: 'S256',
     code_challenge: base64url(new Uint8Array(hash)),
@@ -56,13 +61,14 @@ export async function finishSignIn(clientId) {
     throw new Error('That sign-in link has expired. Please connect again.');
   }
   if (params.get('error')) throw new Error('Spotify sign-in was cancelled.');
-  saveTokens(await requestTokens({
+  const data = await requestTokens({
     client_id: clientId,
     grant_type: 'authorization_code',
     code: params.get('code'),
     redirect_uri: redirectUri(),
     code_verifier: pending.verifier,
-  }));
+  });
+  saveTokens({ ...data, scope: data.scope ?? SCOPES }); // Left out when it is what we asked for.
 }
 
 /** A valid access token, refreshed first if needed. `rejected` is one Spotify refused. */

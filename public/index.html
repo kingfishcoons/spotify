@@ -29,18 +29,40 @@
     </section>
 
     <section id="connect" hidden>
-      <p>This page asks only to read your library. It can't change it.</p>
+      <p>This page asks to read your library and to start albums playing. It can't change your library.</p>
       <button id="sign-in">Connect to Spotify</button>
       <button id="change-id" class="quiet">Change Client ID</button>
     </section>
 
     <section id="library" hidden>
-      <p id="summary"></p>
-      <button id="refresh">Refresh library</button>
-      <button id="sign-out" class="quiet">Disconnect</button>
-      <p id="progress" role="status"></p>
-      <div id="groups"></div>
+      <p id="empty" hidden>You have no saved albums yet. Save some in Spotify, then refresh your library.</p>
+      <div id="today" hidden>
+        <header>
+          <h2 aria-live="polite">Today's letter: <span id="letter"></span></h2>
+          <nav aria-label="Change letter">
+            <button id="previous" class="quiet">Previous letter</button>
+            <button id="next" class="quiet">Next letter</button>
+          </nav>
+        </header>
+        <ul id="albums"></ul>
+      </div>
+      <details id="all">
+        <summary>All letters</summary>
+        <div id="groups"></div>
+      </details>
+      <footer>
+        <p id="summary"></p>
+        <p id="progress" role="status"></p>
+        <button id="refresh" class="quiet">Refresh library</button>
+        <button id="sign-out" class="quiet">Disconnect</button>
+      </footer>
     </section>
+
+    <div id="notice" hidden>
+      <p id="notice-text" role="status"></p>
+      <button id="reconnect" hidden>Reconnect</button>
+      <button id="dismiss" class="quiet">Close</button>
+    </div>
   </main>
 </body>
 </html>
